@@ -1,53 +1,41 @@
 /**
- * One plot's column on the dashboard, top to bottom: the header, the confirm button(s) (first, so
- * they never move when the sections below open, close or change), the instruction (its reason in a
- * hint), the destination farm as a large picture (where the plot is now under it), then what to do
- * and what the farm is working towards.
+ * One plot's column on the dashboard, top to bottom: the header, the changed-this-visit notice, the
+ * confirm button(s) (first, so they never move when anything below opens, closes or changes), the
+ * instruction (its reason in a hint), the farm picture, what to do as numbered steps (the farm's
+ * chores with their own counts), the stop line, and a footer with where the plot is now.
+ *
+ * On farms that lose inputs the confirm button is the claim ("All 8 Dead Plant there" / "Some
+ * missing"); "Some missing" counts what's gone and the page re-projects the card ("Re-place 8 Dead
+ * Plant"). Mockup and decisions: docs/plans/guide-rework.md §D and its review round.
  */
 import React, { useState } from "react";
-import { ArrowRight, Check, ChevronRight, ExternalLink, Minus, Plus, SkipForward, Undo2 } from "lucide-react";
+import { Check, Plus, SkipForward, Undo2 } from "lucide-react";
 import type { GameData } from "../../simulator/data/types";
 import {
   GENERAL_TIPS,
   explain,
   farmOf,
-  farmTips,
   itemName,
+  leavesDeadPlants,
+  type CardTarget,
   type Catalog,
   type ConfirmExtras,
-  type FlowNeeds,
   type ItemCount,
   type PlotInput,
   type PlotOutcome,
   type ScriptKnobs,
-  type Verb,
+  type StockMode,
 } from "../../guide";
 import { LinkButton } from "../ui/Card";
 import { cn } from "../ui/cn";
 import { InfoHint } from "../ui/InfoHint";
-import { IconButton, KitButton, KitLabel, Pill, type Tone } from "../ui/kit";
+import { KitButton, Pill } from "../ui/kit";
 import { surface } from "../ui/surface";
 import { FarmPicture } from "./FarmPicture";
-import { WorkingTowards } from "./FlowNeeds";
 import { ItemChip } from "./primitives";
-import { confirmHintText, confirmLabel } from "./format";
-
-/** One badge style (the kit's Pill); colour only where it means something. */
-const VERB_BADGE: Record<Verb, { label: string; tone: Tone }> = {
-  switch: { label: "Switch", tone: "neutral" },
-  stay: { label: "Keep", tone: "neutral" },
-  rebuild: { label: "Rebuild", tone: "warn" },
-  clear: { label: "Clear", tone: "neutral" },
-  wait: { label: "Wait", tone: "neutral" },
-  supplies: { label: "Needs supplies", tone: "warn" },
-  done: { label: "Done", tone: "neutral" },
-};
-
-function tally(kinds: string[]): ItemCount[] {
-  const map = new Map<string, number>();
-  for (const k of kinds) map.set(k, (map.get(k) ?? 0) + 1);
-  return [...map].map(([item, count]) => ({ item, count })).sort((a, b) => b.count - a.count);
-}
+import { confirmHintText } from "./format";
+import { AlsoGot, CardHeader, ChangedNotice, ChoreStep, DesignerLink, Fold, MissingPanel, Step, Stepper, StopLine } from "./cardParts";
+import { alsoGotItems, badgeOf, cardHeadline, claimText, confirmText, countsText, farmChores, freeLabel, isLossy, isRepair, plotList, stopFromWaitFor, tally, totalOf, type Chore } from "./cardText";
 
 export interface PlotCardProps {
   plotId: number;
@@ -57,78 +45,44 @@ export interface PlotCardProps {
   catalog: Catalog;
   data: GameData;
   knobs: ScriptKnobs;
-  /** This is the next plot to do, in login order. */
+  /** This is the next plot to do, in login order: its confirm is the page's one green button. */
   next: boolean;
-  /** Earlier plots in this visit that place items, for "after Plot 1 places…" notes. */
+  /** Earlier plots in this visit that place items, for "Counts are after Plot 1 places its items". */
   earlier: { plotId: number; spent: ItemCount[] }[];
-  /** Zombuds (and Dead Plants used) per harvest when the destination is a Zombud farm, else 0. */
+  /** Zombuds (and Dead Plants used) per harvest when the plot keeps a Zombud farm, else 0. */
   zombudPerHarvest: number;
   /** The plot was confirmed this visit and can be undone. */
   canUndo: boolean;
   onConfirm: (extras: ConfirmExtras) => void;
   onSkip: () => void;
   onUndo: () => void;
+  /** "Not what's there?" when there is no last confirmation to take back: pick the farm. */
   onPickFarm: () => void;
   /** A Devourer farm: "a Devourer was harvested here (or a plant decayed) since it was built". */
   onDevourerRefresh: (on: boolean) => void;
   onOpenInventory: () => void;
-  /** Whole-flow totals (null when the flow's script has no build plan). */
-  needs?: FlowNeeds | null;
-  /** What the player owns now: the done-this-visit card's progress reads it. */
+  /** Not read any more (the stop line comes from `stop`); kept so the page's call still fits. */
   inventory?: Record<string, number>;
   /** Plots in this visit (login order) and which of them are already checked, for "waiting on" lines. */
   visitPlots?: number[];
   checked?: number[];
   /** The plot was skipped this visit (not done): what it still needs, e.g. "7 Dead Plant". */
   skipped?: string;
+  /** The stop line (`cardTarget`). Missing: a Keep card falls back to the script's own hold list. */
+  stop?: CardTarget | null;
+  /** How the player keeps the stock: an importer's Zombud counter only takes off the Dead Plants put back. */
+  stockMode?: StockMode;
+  /** The headline this card had earlier this visit: the card shows it, and the first press only acknowledges. */
+  changedFrom?: string;
+  /** Stock at the start of the previous visit, for "+N since last visit" when `stop` doesn't carry it. */
+  previousStock?: Record<string, number>;
+  /** "Some missing": placed inputs reported gone on the plot's farm, by item (`missingCounts`). */
+  missingCounts?: Record<string, number>;
+  /** Report what's gone (`reportMissing`, which re-projects the card); `{}` clears it. */
+  onReportMissing?: (missing: Record<string, number>) => void;
+  /** "Not what's there?" when the plot has a last confirmation the page can take back. */
+  onTakeBack?: () => void;
 }
-
-/** "Plot 2", "Plots 2 and 3". */
-const plotList = (ids: number[]) => (ids.length === 1 ? `Plot ${ids[0]}` : `Plots ${ids.slice(0, -1).join(", ")} and ${ids[ids.length - 1]}`);
-
-/** "37 base crops", "31 base crops and 6 fire", "4 fire". */
-function freeLabel(free: ItemCount[]): string {
-  const fire = free.filter((f) => f.item === "fire").reduce((n, f) => n + f.count, 0);
-  const crops = free.filter((f) => f.item !== "fire").reduce((n, f) => n + f.count, 0);
-  return [crops ? `${crops} base crop${crops === 1 ? "" : "s"}` : "", fire ? `${fire} fire` : ""].filter(Boolean).join(" and ");
-}
-
-/** A step on the card: a short label (with its explanation in a hint) over its content. */
-const Section: React.FC<{ title: string; hint?: React.ReactNode; hintTitle?: string; children: React.ReactNode }> = ({ title, hint, hintTitle, children }) => (
-  <section className="space-y-1.5">
-    <KitLabel
-      actions={
-        hint ? (
-          <InfoHint title={hintTitle ?? title} label={`About: ${title}`} width={280}>
-            {hint}
-          </InfoHint>
-        ) : undefined
-      }
-    >
-      {title}
-    </KitLabel>
-    {children}
-  </section>
-);
-
-const Chips: React.FC<{ items: ItemCount[]; name: (id: string) => string; tone?: React.ComponentProps<typeof ItemChip>["tone"]; compact?: boolean }> = ({ items, name, tone, compact }) => (
-  <div className="flex flex-wrap gap-1">
-    {items.map((s) => (
-      <ItemChip key={s.item} id={s.item} name={name(s.item)} count={s.count} tone={tone} compact={compact} />
-    ))}
-  </div>
-);
-
-/** A collapsible section; the confirm button is above it, so opening it never moves the button. */
-const Fold: React.FC<{ title: React.ReactNode; children: React.ReactNode }> = ({ title, children }) => (
-  <details className="group">
-    <summary className="focus-ring flex min-h-8 cursor-pointer list-none items-center gap-1 rounded-inner text-secondary font-medium text-fg-muted select-none transition-colors duration-(--duration-hover) hover:text-fg [&::-webkit-details-marker]:hidden">
-      <ChevronRight aria-hidden className="size-3.5 transition-transform duration-(--duration-ink) group-open:rotate-90 motion-reduce:transition-none" />
-      {title}
-    </summary>
-    <div className="pt-1.5">{children}</div>
-  </details>
-);
 
 const TipList: React.FC<{ tips: readonly string[] }> = ({ tips }) => (
   <ul className="list-disc space-y-1 pl-4 text-secondary text-fg-body">
@@ -138,40 +92,65 @@ const TipList: React.FC<{ tips: readonly string[] }> = ({ tips }) => (
   </ul>
 );
 
-const CardHeader: React.FC<{ plotId: number; next?: boolean; badge: React.ReactNode }> = ({ plotId, next, badge }) => (
-  <header className="flex min-h-6 flex-wrap items-center gap-2">
-    <h2 className="text-title text-fg">Plot {plotId}</h2>
-    {badge}
-    {next && (
-      <Pill strong className="ml-auto bg-select/15 text-select-fg">
-        <ArrowRight aria-hidden /> Next up
-      </Pill>
-    )}
-  </header>
+const Footer: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <div className="flex min-w-0 items-center gap-2 border-t border-line pt-2 text-meta text-fg-meta">{children}</div>
 );
 
-/** The destination's name and its Designer link. */
-const FarmLine: React.FC<{ name: string; detail?: string; moving: boolean; code?: string }> = ({ name, detail, moving, code }) => (
-  <div className="flex min-w-0 items-center gap-1.5 text-secondary">
-    {moving && <ArrowRight aria-hidden className="size-3.5 shrink-0 text-fg-meta" />}
-    <span className="truncate font-medium text-fg-body" title={detail ? `${name} · ${detail}` : name}>
-      {name}
-    </span>
-    {code && (
-      <a
-        className="hit-area focus-ring ml-auto inline-flex shrink-0 items-center gap-1 rounded-inner text-meta text-fg-meta transition-colors duration-(--duration-hover) hover:text-fg"
-        href={`/designer?layout=${encodeURIComponent(code)}`}
-        target="_blank"
-        rel="noopener noreferrer"
-        title={`Open ${name} in the Designer (new tab). It replaces the layout you have there.`}
-      >
-        <ExternalLink aria-hidden className="size-3" /> Designer
-      </a>
-    )}
-  </div>
-);
+/** A plot already done (or skipped) this visit: what stands there, the stop line, Undo in the footer. */
+const DoneCard: React.FC<PlotCardProps> = ({ plotId, plot, catalog, data, canUndo, onUndo, onTakeBack, visitPlots = [], checked = [], skipped, stop, previousStock }) => {
+  const name = (id: string) => itemName(data, id);
+  const current = farmOf(catalog, plotId, plot.farm);
+  const isSkipped = skipped !== undefined;
+  const othersLeft = visitPlots.filter((id) => id !== plotId && !checked.includes(id));
+  // Once every plot is through, the page says what to do next: the cards don't repeat it.
+  const waitingLine = othersLeft.length ? `Waiting on ${plotList(othersLeft)}: do ${othersLeft.length === 1 ? "it" : "them"} and press ${othersLeft.length === 1 ? "its" : "their"} button too.` : null;
+  return (
+    <article className={cn(surface.card, "flex min-w-0 flex-col gap-3 p-3")} aria-label={`Plot ${plotId}`}>
+      <CardHeader
+        plotId={plotId}
+        badge={
+          isSkipped ? (
+            <Pill>
+              <SkipForward aria-hidden /> Skipped
+            </Pill>
+          ) : (
+            <Pill>
+              <Check aria-hidden /> Done this visit
+            </Pill>
+          )
+        }
+      />
+      <div className="space-y-0.5">
+        <p className="text-title text-fg">{isSkipped ? (skipped ? `Skipped this visit · still needs ${skipped}` : "Skipped this visit") : `Plot ${plotId} is on ${current.name}`}</p>
+        {waitingLine && <p className="text-secondary text-fg-muted">{waitingLine}</p>}
+      </div>
+      <FarmPicture layout={current.layout} nameOf={name} data={data} maxCell={30} facts={plot.facts} />
+      {stop && <StopLine target={stop} name={name} moving={false} plotId={plotId} previousStock={previousStock} />}
+      {(canUndo || onTakeBack) && (
+        <Footer>
+          {canUndo ? (
+            <KitButton size="md" onClick={onUndo}>
+              <Undo2 /> {isSkipped ? "Undo skip" : "Undo, I didn't do this"}
+            </KitButton>
+          ) : (
+            <span className="min-w-0 truncate">
+              On <span className="text-fg-body">{current.name}</span>
+            </span>
+          )}
+          {!canUndo && onTakeBack && (
+            <LinkButton className="ml-auto shrink-0 text-meta" onClick={onTakeBack} aria-label={`Not what's there? Plot ${plotId} isn't on ${current.name}`}>
+              Not what's there?
+            </LinkButton>
+          )}
+        </Footer>
+      )}
+    </article>
+  );
+};
 
-export const PlotCard: React.FC<PlotCardProps> = ({
+const REPAIR_WHY = "Some of this farm's inputs are gone, and you have enough to put them back. Until you do, the targets around those cells can't spawn.";
+
+const ActiveCard: React.FC<PlotCardProps & { outcome: PlotOutcome }> = ({
   plotId,
   plot,
   outcome,
@@ -181,85 +160,226 @@ export const PlotCard: React.FC<PlotCardProps> = ({
   next,
   earlier,
   zombudPerHarvest,
-  canUndo,
   onConfirm,
   onSkip,
-  onUndo,
   onPickFarm,
   onDevourerRefresh,
   onOpenInventory,
-  needs = null,
-  inventory = {},
   visitPlots = [],
-  checked = [],
-  skipped,
+  stop,
+  stockMode,
+  changedFrom,
+  previousStock,
+  missingCounts: missing = {},
+  onReportMissing,
+  onTakeBack,
 }) => {
   const name = (id: string) => itemName(data, id);
   const current = farmOf(catalog, plotId, plot.farm);
-  const reportedZombuds = (plot.facts?.standing ?? []).filter((s) => s.kind === "zombud" && s.fullyGrown).length;
-  const [zombuds, setZombuds] = useState(reportedZombuds);
-  const othersLeft = visitPlots.filter((id) => id !== plotId && !checked.includes(id));
-
-  if (!outcome) {
-    // Waiting on other plots: say which. Once every plot is through, the page's banner carries the
-    // "Next check-in" instruction, so the cards don't repeat it.
-    const waitingLine = othersLeft.length
-      ? `Waiting on ${plotList(othersLeft)}. This card stays as it is until the next visit: do ${othersLeft.length === 1 ? "that plot" : "those plots"} and press ${othersLeft.length === 1 ? "its" : "their"} button too.`
-      : null;
-    return (
-      <article className={cn(surface.card, "flex min-w-0 flex-col gap-3 p-3")} aria-label={`Plot ${plotId}`}>
-        <CardHeader
-          plotId={plotId}
-          badge={
-            skipped !== undefined ? (
-              <Pill>
-                <SkipForward aria-hidden /> Skipped
-              </Pill>
-            ) : (
-              <Pill>
-                <Check aria-hidden /> Done this visit
-              </Pill>
-            )
-          }
-        />
-        <div className="space-y-0.5">
-          {skipped !== undefined ? (
-            <p className="text-title text-fg">{skipped ? `Skipped this visit · still needs ${skipped}` : "Skipped this visit"}</p>
-          ) : (
-            <p className="flex items-center gap-1.5 text-title text-fg">
-              <Check aria-hidden className="size-4 shrink-0 text-fg-muted" /> Plot {plotId} is set up on {current.name}
-            </p>
-          )}
-          {waitingLine && <p className="text-secondary text-fg-muted">{waitingLine}</p>}
-        </div>
-        {canUndo && (
-          <KitButton size="md" className="self-start" onClick={onUndo}>
-            <Undo2 /> {skipped !== undefined ? "Undo skip" : "Undo, I didn't do this"}
-          </KitButton>
-        )}
-        <FarmPicture layout={current.layout} nameOf={name} data={data} maxCell={30} facts={plot.facts} />
-        {needs && current.products.length > 0 && <WorkingTowards products={current.products.map((p) => p.item)} needs={needs} inventory={inventory} data={data} />}
-      </article>
-    );
-  }
-
   const target = farmOf(catalog, plotId, outcome.to);
   const ex = explain(outcome, catalog, data);
-  const badge = VERB_BADGE[ex.verb];
-  const moving = outcome.from !== outcome.to && ex.verb !== "supplies";
+  const verb = ex.verb;
+  const moving = outcome.from !== outcome.to && verb !== "supplies";
+  const missingTotal = totalOf(missing);
+  const repair = isRepair(verb, outcome, missingTotal);
+  const headline = cardHeadline(ex, outcome, repair, name);
+  const badge = badgeOf(verb, repair);
+  const keep = verb === "stay";
+  // The plot keeps its farm (as it is, or rebuilt): the farm's own chores apply.
+  const standing = !moving && (keep || verb === "rebuild");
+  // Every Keep card with paid inputs states the claim on its button (replay P1-2: most decays hit the
+  // farms the old "lossy" list called safe). `often` only adds the line about frequent losses.
+  const lossy = keep && !repair && target.cost.length > 0;
+  const often = lossy && isLossy(target.id);
+  // "What's gone?" counts the inputs of the farm the plot is on; it stays open after the card moves on.
+  // A Rebuild (the Devourer after a harvest or a lost ring input) asks too: roots eat ring cells, and
+  // without a count the card lists nothing to put back (autoplay2 P1).
+  const canCheck = current.kind === "farm" && current.cost.length > 0 && (keep || verb === "rebuild" || missingTotal > 0);
+  const paid = outcome.spent;
+  const placeStep = paid.length > 0 && !repair && verb !== "supplies";
+  const spentKey = paid.map((s) => `${s.item}:${s.count}`).join(",");
+  const chores: Chore[] =
+    target.kind === "farm"
+      ? farmChores({
+          products: target.products.map((p) => p.item),
+          cost: target.cost.map((c) => c.item),
+          knobs,
+          keep: standing,
+          outcome,
+          zombudPerHarvest: standing ? zombudPerHarvest : 0,
+          devourer: standing && target.products.some((p) => p.item === "devourer"),
+        })
+      : [];
+
+  const [checking, setChecking] = useState(missingTotal > 0);
+  // Edits are kept only while the card asks for the same thing (a re-projection resets them).
+  const [placedEdit, setPlacedEdit] = useState<{ key: string; values: Record<string, number> } | null>(null);
+  const [choreEdits, setChoreEdits] = useState<Record<string, number>>({});
+  const [zombuds, setZombuds] = useState(() => (plot.facts?.standing ?? []).filter((s) => s.kind === "zombud" && s.fullyGrown).length);
+  // A card that changed this visit arms on the first press (ux-review P0-3).
+  const [seenFor, setSeenFor] = useState<string | null>(null);
+  // Hand entry: anything else harvested while doing this card (an import counts these instead).
+  const [alsoOpen, setAlsoOpen] = useState(false);
+  const [alsoGot, setAlsoGot] = useState<Record<string, number>>({});
+
+  // A change the player made here ("Some missing") is not news: no notice, no arming.
+  const changed = missingTotal > 0 ? undefined : changedFrom;
+  const armed = !!changed && seenFor !== headline;
+  const showPanel = canCheck && (checking || missingTotal > 0);
+  const placed = placedEdit?.key === spentKey ? placedEdit.values : Object.fromEntries(paid.map((p) => [p.item, p.count]));
+  const choreKey = (c: Extract<Chore, { kind: "count" }>) => `${c.id}:${c.initial}`;
+  const choreValue = (c: Extract<Chore, { kind: "count" }>) => choreEdits[choreKey(c)] ?? c.initial;
   const free = tally(outcome.placedCells.filter((c) => !c.paid).map((c) => c.kind));
-  const tips = target.kind === "farm" ? farmTips(target.products.map((p) => p.item), target.cost.map((c) => c.item), knobs) : [];
-  const waiting = outcome.waitFor.filter((w) => w.target > 0);
-  const showZombuds = zombudPerHarvest > 0 && !moving && ex.verb !== "done";
-  const devourerFarm = !moving && current.products.some((p) => p.item === "devourer");
-  // Items an earlier plot this visit places that this card's numbers already account for.
-  const before = earlier.filter((e) => e.spent.length > 0);
-  const harvestNow = [...outcome.harvested, ...outcome.harvestReady.filter((h) => !outcome.harvested.some((x) => x.item === h.item))];
-  const spentTotal = outcome.spent.reduce((s, x) => s + x.count, 0);
-  const spentWord = spentTotal > 0 ? (outcome.spent.length === 1 ? `the ${spentTotal} ${name(outcome.spent[0].item)}` : `the ${spentTotal} items it places`) : "";
-  const towards = ex.verb !== "done" ? target.products.map((p) => p.item) : [];
-  const label = confirmLabel(ex.verb, plotId, target.name);
+  const claim = lossy ? claimText(target.cost, name) : undefined;
+  const label = confirmText(verb, plotId, target.name, { repair, claim, spent: repair ? countsText(paid, name) : undefined });
+  const spentTotal = paid.reduce((s, x) => s + x.count, 0);
+  const spentWord = spentTotal > 0 ? (paid.length === 1 ? `the ${spentTotal} ${name(paid[0].item)}` : `the ${spentTotal} items it places`) : "";
   const hint = confirmHintText(visitPlots.length, spentWord);
+  const hintId = `plot-${plotId}-confirm-hint`;
+  const panelId = `plot-${plotId}-missing`;
+  const why = repair ? REPAIR_WHY : ex.reason;
+  const growing = (plot.facts?.standing ?? []).some((s) => !s.fullyGrown);
+  // Counted elsewhere on the card: a chore's own count, the Zombud counter.
+  const countedHere = chores.flatMap((c) => (c.kind === "count" ? [c.item, c.item === "all_in_aloe_fragment" ? "all_in_aloe" : c.item] : c.kind === "zombud" ? ["zombud"] : []));
+  const grownHere = [...current.products.map((p) => p.item), ...outcome.harvested.map((h) => h.item), ...outcome.harvestReady.map((h) => h.item)];
+  const alsoItems = alsoGotItems(grownHere, countedHere);
+  const showAlso = stockMode === "hand" && verb !== "supplies" && verb !== "done" && alsoItems.length > 0;
+  const alsoId = `plot-${plotId}-also`;
+
+  const confirm = () => {
+    if (armed) {
+      setSeenFor(headline);
+      return;
+    }
+    const extras: ConfirmExtras = {};
+    if (chores.some((c) => c.kind === "zombud")) {
+      extras.zombudHarvests = zombuds;
+      extras.zombudPerHarvest = zombudPerHarvest;
+      extras.zombudsCounted = stockMode === "import";
+    }
+    if (placeStep) extras.placed = placed;
+    const harvested: Record<string, number> = {};
+    for (const c of chores) {
+      if (c.kind !== "count") continue;
+      // What was placed straight back is credited by the confirm itself; only the rest is added.
+      const extra = choreValue(c) - c.selfFunded;
+      if (extra > 0) harvested[c.item] = (harvested[c.item] ?? 0) + extra;
+    }
+    if (showAlso) for (const [item, v] of Object.entries(alsoGot)) if (v > 0 && alsoItems.includes(item)) harvested[item] = (harvested[item] ?? 0) + v;
+    if (Object.keys(harvested).length) extras.harvested = harvested;
+    onConfirm(extras);
+  };
+  const back = () => {
+    setChecking(false);
+    if (missingTotal > 0) onReportMissing?.({});
+  };
+
+  // ---- what to do, as numbered steps
+  const steps: React.ReactNode[] = [];
+  const choreStep = (c: Chore, i: number) => (
+    <ChoreStep
+      key={`chore-${i}`}
+      n={steps.length + 1}
+      chore={c}
+      name={name}
+      value={c.kind === "count" ? choreValue(c) : zombuds}
+      onChange={(v) => (c.kind === "count" ? setChoreEdits({ ...choreEdits, [choreKey(c)]: v }) : setZombuds(v))}
+      zombudPerHarvest={zombudPerHarvest}
+      stockMode={stockMode}
+      devourerRefresh={!!plot.facts?.devourerRefresh}
+      onDevourerRefresh={onDevourerRefresh}
+    />
+  );
+  // Popping the Shellfruit comes first: it happens on the old farm, before anything is cleared or placed.
+  const popFirst = (c: Chore) => c.kind === "count" && c.id === "shellfruit";
+  chores.forEach((c, i) => {
+    if (popFirst(c)) steps.push(choreStep(c, i));
+  });
+  if (moving && current.kind === "farm" && verb !== "done") {
+    steps.push(
+      <Step
+        key="clear"
+        n={steps.length + 1}
+        title={`Clear ${current.name}`}
+        hintTitle="What's lost"
+        hint="Harvest anything fully grown first. Placed inputs you break are gone for good; plants already in the right cell for the new farm can stay."
+      >
+        <p className="text-secondary text-fg-muted">Harvest what's fully grown, then break the rest.{growing ? " Half-grown targets on it are lost." : ""}</p>
+      </Step>,
+    );
+  }
+  const counted = new Set(chores.flatMap((c) => (c.kind === "count" ? [c.item, c.item === "all_in_aloe_fragment" ? "all_in_aloe" : c.item] : [])));
+  const harvestNow = [...outcome.harvested, ...outcome.harvestReady.filter((h) => !outcome.harvested.some((x) => x.item === h.item))].filter((h) => !counted.has(h.item));
+  if (harvestNow.length) {
+    steps.push(
+      <Step
+        key="harvest"
+        n={steps.length + 1}
+        title="Harvest the fully grown targets"
+        hintTitle="Harvest"
+        hint={
+          outcome.selfFunded.length
+            ? "Some of this goes straight back onto the plot. When you add your harvest, count only what's left after placing."
+            : "The counts are plants, not drops. Drops are random: Import again, or add what you got to your stock."
+        }
+      >
+        <div className="flex flex-wrap gap-1">
+          {harvestNow.map((h) => (
+            <ItemChip key={h.item} id={h.item} name={name(h.item)} count={h.count} tone="gain" compact />
+          ))}
+        </div>
+      </Step>,
+    );
+  }
+  if (placeStep) {
+    steps.push(
+      <Step key="place" n={steps.length + 1} title={moving ? "Place from your stock (gold cells)" : "Re-place from your stock (gold cells)"}>
+        <ul className="space-y-1">
+          {paid.map((p) => (
+            <li key={p.item} className="flex flex-wrap items-center gap-2 text-secondary text-fg-body">
+              <ItemChip id={p.item} name={name(p.item)} tone="cost" compact />
+              <span className="text-fg-muted">placed</span>
+              <Stepper value={placed[p.item] ?? p.count} onChange={(v) => setPlacedEdit({ key: spentKey, values: { ...placed, [p.item]: v } })} max={p.count} label={`${name(p.item)} placed`} />
+              <span className="tabular-nums text-fg-muted">of {p.count}</span>
+            </li>
+          ))}
+        </ul>
+        <p className="text-meta text-fg-meta">
+          Fewer if some already stand in their cells. Pressing {label.text} takes what you placed off your stock.
+          {free.length ? ` Plus ${freeLabel(free)} for free, shown on the picture.` : ""}
+        </p>
+      </Step>,
+    );
+  } else if (verb === "switch" || (verb === "rebuild" && free.length > 0)) {
+    steps.push(
+      <Step key="place" n={steps.length + 1} title={free.length ? `Plant the free crops shown (${freeLabel(free)})` : "Nothing to place"}>
+        {target.id === "lonelily" && (
+          <p className="text-secondary text-fg-muted">
+            {outcome.from === "hub" ? "Your plot is already empty farmland: plant" : "Plant"} the crops shown and leave the rest empty. Lonelilies spawn where nothing stands around a cell.
+          </p>
+        )}
+      </Step>,
+    );
+  }
+  if (outcome.short.length) {
+    steps.push(
+      <Step key="short" n={steps.length + 1} title="Can't place yet" hintTitle="Can't place yet" hint="Leave those cells empty for now. They stay marked missing, so the Guide asks again next visit.">
+        <div className="flex flex-wrap gap-1">
+          {outcome.short.map((s) => (
+            <ItemChip key={s.item} id={s.item} name={name(s.item)} count={s.count} tone="warn" compact />
+          ))}
+        </div>
+      </Step>,
+    );
+  }
+  chores.forEach((c, i) => {
+    if (!popFirst(c)) steps.push(choreStep(c, i));
+  });
+
+  // The stop line: the page's cardTarget; without one, a Keep card reads the script's own hold list.
+  const stopTarget = stop ?? (keep ? stopFromWaitFor(plotId, target.id, outcome.waitFor) : null);
+  const before = earlier.filter((e) => e.spent.length > 0);
+  const note = before.length ? `Counts are after ${before.map((e) => `Plot ${e.plotId}`).join(" and ")} ${before.length === 1 ? "places its" : "place their"} items this visit.` : undefined;
 
   return (
     <article
@@ -267,10 +387,12 @@ export const PlotCard: React.FC<PlotCardProps> = ({
       aria-label={`Plot ${plotId}`}
       aria-current={next ? "step" : undefined}
     >
-      <CardHeader plotId={plotId} next={next} badge={<Pill tone={badge.tone}>{badge.label}</Pill>} />
+      <CardHeader plotId={plotId} next={next} badge={<Pill tone={badge.warn ? "warn" : "neutral"}>{badge.label}</Pill>} />
+
+      {changed && <ChangedNotice from={changed} />}
 
       {/* The action, first: the same place on every card, whatever opens, closes or changes below. */}
-      {ex.verb === "supplies" ? (
+      {verb === "supplies" ? (
         <div className="flex flex-wrap gap-2">
           <KitButton size="md" className="min-w-32 flex-1" onClick={onOpenInventory} aria-label={`Add supplies for Plot ${plotId}`}>
             <Plus /> Add supplies
@@ -279,168 +401,114 @@ export const PlotCard: React.FC<PlotCardProps> = ({
             <SkipForward /> Skip for now
           </KitButton>
         </div>
-      ) : ex.verb === "done" ? null : (
+      ) : verb === "done" ? null : (
         <div className="flex items-center gap-2" data-testid="plot-confirm">
-          <KitButton
-            // One primary on the page: the next plot's confirm. Later plots can still be confirmed.
-            variant={next ? "primary" : "neutral"}
-            size="md"
-            className="flex-1"
-            aria-label={label.aria}
-            aria-describedby={`plot-${plotId}-confirm-hint`}
-            onClick={() => onConfirm(showZombuds ? { zombudHarvests: zombuds, zombudPerHarvest } : {})}
-          >
-            <Check /> {label.text}
-          </KitButton>
-          <span id={`plot-${plotId}-confirm-hint`} className="sr-only">
+          <div className="flex min-w-0 flex-1 flex-wrap gap-2" role={lossy ? "group" : undefined} aria-label={lossy ? `Plot ${plotId}: is the farm complete?` : undefined}>
+            <KitButton
+              // One primary on the page: the next plot's confirm. Later plots can still be confirmed.
+              variant={next && !armed ? "primary" : "neutral"}
+              size="md"
+              className="min-w-40 flex-1"
+              aria-label={armed ? `This card changed. Press again to confirm: ${label.aria}` : label.aria}
+              aria-describedby={hintId}
+              onClick={confirm}
+            >
+              {armed ? (
+                "New instruction: read it, then press again"
+              ) : (
+                <>
+                  <Check /> {label.text}
+                </>
+              )}
+            </KitButton>
+            {!armed &&
+              (showPanel ? (
+                <KitButton size="md" className="flex-none" onClick={back} aria-label={missingTotal > 0 ? `Back: nothing is missing on Plot ${plotId}` : `Back: close what's gone on Plot ${plotId}`}>
+                  Back
+                </KitButton>
+              ) : lossy ? (
+                <KitButton size="md" className="flex-none" onClick={() => setChecking(true)} aria-controls={panelId} aria-label={`Plot ${plotId}: some are missing`}>
+                  Some missing
+                </KitButton>
+              ) : null)}
+          </div>
+          <span id={hintId} className="sr-only">
             {hint}
           </span>
-          <InfoHint title="Do it in the game first" label={`About Plot ${plotId}'s button`} width={280}>
+          <InfoHint title="Do it in the game first" label={`About Plot ${plotId}'s button`} width={280} className="shrink-0">
             <p>{hint}</p>
           </InfoHint>
         </div>
       )}
 
+      {/* Below the button, so opening it never moves the button. */}
+      {showAlso && <AlsoGot id={alsoId} plotId={plotId} items={alsoItems} values={alsoGot} onChange={setAlsoGot} open={alsoOpen} onOpen={setAlsoOpen} name={name} />}
+
       <div className="flex min-w-0 items-start gap-1.5">
-        <h3 className="min-w-0 text-title text-fg">{ex.headline}</h3>
-        {ex.reason && (
-          <InfoHint title="Why" label={`Why: ${ex.headline}`} width={300} className="mt-0.5">
-            <p>{ex.reason}</p>
+        <h3 className="min-w-0 text-title text-fg">{headline}</h3>
+        {why && (
+          <InfoHint title="Why" label={`Why: ${headline}`} width={300} className="mt-0.5">
+            <p>{why}</p>
           </InfoHint>
         )}
+        <DesignerLink code={target.kind === "farm" ? target.code : undefined} name={target.name} />
       </div>
 
-      {/* Where it goes, large, with where it is now under it. */}
-      <div className="min-w-0 space-y-1.5">
-        <FarmLine name={target.name} detail={target.detail} moving={moving} code={target.code && target.kind === "farm" ? target.code : undefined} />
-        <FarmPicture layout={target.layout} nameOf={name} data={data} maxCell={34} highlight={outcome.placedCells.filter((c) => c.paid)} facts={moving ? undefined : plot.facts} />
-        {target.products.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1 text-meta text-fg-meta">
-            Grows
-            {target.products.map((p) => (
-              <ItemChip key={p.item} id={p.item} name={name(p.item)} compact tone="muted" />
-            ))}
-          </div>
-        )}
-        <div className="flex min-w-0 items-center gap-2 text-meta text-fg-meta">
-          <span className="min-w-0 truncate">
-            {moving ? "Now on " : "On "}
-            <span className="text-fg-body">{current.name}</span>
+      <FarmPicture layout={target.layout} nameOf={name} data={data} maxCell={30} highlight={outcome.placedCells.filter((c) => c.paid)} facts={moving ? undefined : plot.facts} />
+
+      {showPanel ? (
+        <MissingPanel id={panelId} farmName={current.name} cost={current.cost} counts={missing} name={name} onChange={(m) => onReportMissing?.(m)} moved={moving} rots={leavesDeadPlants(current.id)} />
+      ) : lossy ? (
+        <p className="flex items-start gap-1 text-meta text-fg-meta">
+          <span className="min-w-0">
+            {often ? "Placed inputs on this farm often decay or get destroyed while you're away." : "Placed inputs can decay while you're away."} The button above tells the Guide they're all there.
           </span>
-          <LinkButton className="ml-auto shrink-0 text-meta" onClick={onPickFarm} aria-label={`Wrong farm? Pick the farm Plot ${plotId} is on (now ${current.name})`}>
-            Wrong farm?
-          </LinkButton>
-        </div>
-      </div>
+          <InfoHint title="Why ask" label="Why the button asks" width={280}>
+            The Guide can't see your plot. A farm with gaps makes less, and without this the card would keep saying Keep while the farm stalls.
+          </InfoHint>
+        </p>
+      ) : (
+        (keep || verb === "rebuild") &&
+        !repair &&
+        canCheck && (
+          <p className="flex flex-wrap items-baseline gap-x-1.5 text-meta text-fg-meta">
+            <span className="min-w-0">{verb === "rebuild" ? "Roots or a harvest took some of the ring? " : ""}Placed: {countsText(current.cost, name)}</span>
+            <LinkButton className="text-meta" onClick={() => setChecking(true)} aria-controls={panelId} aria-label={`Plot ${plotId}: some are missing`}>
+              Some missing?
+            </LinkButton>
+          </p>
+        )
+      )}
 
-      {/* What to do */}
-      <div className="flex flex-col gap-3">
-        {moving && outcome.from !== "hub" && outcome.from !== "supplies" && (
-          <Section title="First, clear the old farm">
-            <p className="text-secondary text-fg-body">Harvest anything fully grown on {current.name}, then break the rest. Plants already in the right spot for the new farm can stay.</p>
-          </Section>
-        )}
-        {harvestNow.length > 0 && (
-          <Section
-            title="Harvest now"
-            hint={
-              outcome.selfFunded.length
-                ? "Some of this goes straight back onto the plot. When you add your harvest under What you own, count only what's left after placing."
-                : "The counts are plants, not drops. Drops are random, so add what you actually got under What you own."
-            }
-          >
-            <Chips items={harvestNow} name={name} tone="gain" />
-          </Section>
-        )}
-        {outcome.spent.length > 0 && (
-          <Section title={moving ? "Place from your inventory" : "Re-place from your inventory"} hint="These have a gold corner on the picture. Confirming takes them off your stock.">
-            <Chips items={outcome.spent} name={name} tone="cost" />
-          </Section>
-        )}
-        {outcome.short.length > 0 && (
-          <Section title="Can't afford yet" hint="Leave those cells empty for now. They stay marked missing, so the Guide asks again next visit.">
-            <Chips items={outcome.short} name={name} tone="warn" />
-          </Section>
-        )}
-        {showZombuds && (
-          <Section
-            title="Zombuds harvested this visit"
-            hint={`Each harvest gives ${zombudPerHarvest} Zombuds and uses the ${zombudPerHarvest} Dead Plants around it, which you then put back.`}
-          >
-            <div className="flex flex-wrap items-center gap-2">
-              <div className={cn(surface.well, "inline-flex items-center p-0.5")}>
-                <IconButton size="md" onClick={() => setZombuds(Math.max(0, zombuds - 1))} disabled={zombuds === 0} aria-label="One fewer Zombud harvested">
-                  <Minus />
-                </IconButton>
-                <span className="w-8 text-center text-body tabular-nums text-fg" aria-live="polite">
-                  {zombuds}
-                </span>
-                <IconButton size="md" onClick={() => setZombuds(zombuds + 1)} aria-label="One more Zombud harvested">
-                  <Plus />
-                </IconButton>
-              </div>
-              {zombuds > 0 && (
-                <span className="min-w-0 flex-1 text-secondary text-fg-muted">
-                  Confirming adds {zombuds * zombudPerHarvest} Zombuds and takes {zombuds * zombudPerHarvest} Dead Plants.
-                </span>
-              )}
-            </div>
-          </Section>
-        )}
-        {devourerFarm && (
-          <label className={cn(surface.well, "flex cursor-pointer items-start gap-2 p-2 text-secondary text-fg-body")}>
-            <input type="checkbox" className="focus-ring mt-0.5 size-3.5 shrink-0 cursor-pointer accent-go" checked={!!plot.facts?.devourerRefresh} onChange={(e) => onDevourerRefresh(e.target.checked)} />
-            <span>A Devourer was harvested here, or one of the farm's plants decayed, since it was built. The farm then has to be rebuilt.</span>
-          </label>
-        )}
-        {needs && towards.length > 0 ? (
-          <WorkingTowards
-            products={towards}
-            needs={needs}
-            inventory={outcome.inventoryAfter}
-            waitFor={ex.verb === "stay" ? waiting : []}
-            data={data}
-            footnote={
-              before.length > 0 && (
-                <p className="mt-1 text-meta text-fg-meta">
-                  Counts are after {before.map((e) => `Plot ${e.plotId}`).join(" and ")} {before.length === 1 ? "places its" : "place their"} items this visit.
-                </p>
-              )
-            }
-          />
-        ) : (
-          ex.verb === "stay" &&
-          waiting.length > 0 && (
-            <Section title="Working towards">
-              <ul className="space-y-1">
-                {waiting.slice(0, 6).map((w) => (
-                  <li key={w.item} className="flex items-center justify-between gap-2 text-secondary text-fg-body">
-                    <span className="truncate">{name(w.item)}</span>
-                    <span className="tabular-nums text-fg-muted">
-                      {w.have}/{w.target}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </Section>
-          )
-        )}
-        {tips.length > 0 && (
-          <Section title="While you're here">
-            <TipList tips={tips} />
-          </Section>
-        )}
-        {free.length > 0 && (
-          <Fold title={`Plant for free · ${freeLabel(free)}`}>
-            <Chips items={free} name={name} compact />
-          </Fold>
-        )}
-        {target.kind === "farm" && (
-          <Fold title="Every visit">
-            <TipList tips={GENERAL_TIPS} />
-          </Fold>
-        )}
-      </div>
+      {steps.length > 0 && (
+        <ol className="space-y-3" aria-label={`Plot ${plotId}: this visit`}>
+          {steps}
+        </ol>
+      )}
+
+      {stopTarget && <StopLine target={stopTarget} name={name} moving={moving} plotId={plotId} previousStock={previousStock} note={note} />}
+
+      {target.kind === "farm" && (
+        <Fold title="Every visit">
+          <TipList tips={GENERAL_TIPS} />
+        </Fold>
+      )}
+
+      <Footer>
+        <span className="min-w-0 truncate">
+          {moving ? "Now on " : "On "}
+          <span className="text-fg-body">{current.name}</span>
+        </span>
+        <LinkButton
+          className="ml-auto shrink-0 text-meta"
+          onClick={onTakeBack ?? onPickFarm}
+          aria-label={onTakeBack ? `Not what's there? Take back Plot ${plotId}'s last confirmation and pick its farm (now ${current.name})` : `Not what's there? Pick the farm Plot ${plotId} is on (now ${current.name})`}
+        >
+          Not what's there?
+        </LinkButton>
+      </Footer>
     </article>
   );
 };
+
+export const PlotCard: React.FC<PlotCardProps> = (props) => (props.outcome ? <ActiveCard {...props} outcome={props.outcome} /> : <DoneCard {...props} />);

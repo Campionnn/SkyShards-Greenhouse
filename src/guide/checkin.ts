@@ -35,7 +35,28 @@ export interface GuideState {
   confirmations: Record<PlotId, Confirmation>;
   /** The last "Import from Hypixel" lookup, for one-click "Import again" and "what changed since". */
   lastImport?: LastImport;
+  /**
+   * First-visit setup is done: the player said what they own and what stands on each plot. Until
+   * then the page shows only the setup steps (no cards, no forecast). Saved states from before the
+   * rework (v3) are treated as set up.
+   */
+  setupDone?: boolean;
+  /** How the player keeps the stock right: Import from Hypixel each visit, or typing harvests. */
+  stockMode?: StockMode;
+  /** Visit number (1 = the first after setup), for the header. */
+  visit?: number;
+  /** Stock at the start of the previous visit, for the cards' "+N since last visit". */
+  previousVisitStock?: Record<string, number>;
+  /** When an import was last applied (the stock matched the game then), ms. */
+  stockCheckedAt?: number;
+  /**
+   * The last confirmation of each plot, kept after Start visit so a press that wasn't true can still
+   * be taken back on a later visit ("Not what's there?" offers it).
+   */
+  lastConfirmations?: Record<PlotId, Confirmation>;
 }
+
+export type StockMode = "import" | "hand";
 
 /** What the last Hypixel lookup found (tracked items only) and when. */
 export interface LastImport {
@@ -51,7 +72,8 @@ export interface LastImport {
   items: Record<string, number>;
 }
 
-export const STORAGE_VERSION = 3;
+/** 4: setup, stock mode, visit counter, last confirmations (all optional; v3 migrates as set up). */
+export const STORAGE_VERSION = 4;
 
 export function emptyFacts(): PlotFacts {
   return { missing: [], standing: [], devourerRefresh: false };
@@ -136,10 +158,65 @@ export interface ConfirmExtras {
   zombudHarvests?: number;
   /** Zombuds (and Dead Plants used) per harvest on this farm: `zombudYield`. */
   zombudPerHarvest?: number;
+  /**
+   * The Zombuds themselves are already in the stock (an import counted them): only the ring's Dead
+   * Plants put back are taken off. One home per stock mode, so nothing is counted twice.
+   */
+  zombudsCounted?: boolean;
+  /**
+   * How many of each paid item the player really placed (fewer when a grown spawn already stood in
+   * its cell). Missing items: the outcome's full count. Never more than the outcome's count.
+   */
+  placed?: Record<string, number>;
+  /** Items the player harvested on the plot during this visit and counted on the card (Jellybeans broken, Shellfruit popped). */
+  harvested?: Record<string, number>;
+  /**
+   * Dead Plants the player cleared off the plot while doing this card: the inputs reported missing
+   * that rotted into Dead Plants in their cells (clearing one gives its Dead Plants back, one per
+   * cell of its footprint). Missing: worked out from the plot's reported missing cells.
+   */
+  deadPlantsCleared?: number;
 }
 
 function addDelta(delta: Record<string, number>, items: ItemCount[], sign: 1 | -1, scale = 1): void {
   for (const { item, count } of items) delta[item] = (delta[item] ?? 0) + sign * count * scale;
+}
+
+/**
+ * Dead Plants a confirmation clears off the plot: one per cell of each reported missing paid input
+ * (a decayed plant leaves a Dead Plant of its own size), when the plot re-placed them or moved on.
+ * Cells still short after the session keep their Dead Plants (nothing was placed there). Missing
+ * Dead Plant inputs leave nothing behind. Needs the plot's layout sizes: the outcome's placed cells
+ * and short cells are anchors, so a reported anchor counts its footprint (size²) from the size of
+ * the placed item recorded for the same anchor (1 when unknown).
+ */
+function clearedDeadPlants(state: GuideState, outcome: PlotOutcome): number {
+  const missing = state.plots[outcome.plotId]?.facts?.missing ?? [];
+  if (!missing.length) return 0;
+  // On a farm with Blastberries or a Devourer, inputs mostly go to blasts and roots, which leave no
+  // Dead Plant (autoplay2: 1,358 Dead Plants over-credited, mostly Blast-Cheese and Devourer). The
+  // Guide can't tell decay from a blast, so it credits nothing there; Import again sets the truth.
+  if (!leavesDeadPlants(outcome.from)) return 0;
+  const short = new Set(outcome.shortCells.map((c) => `${c.row},${c.col}`));
+  const placedAt = new Map(outcome.placedCells.map((c) => [`${c.row},${c.col}`, c.kind]));
+  let n = 0;
+  for (const c of missing) {
+    const key = `${c.row},${c.col}`;
+    if (outcome.from === outcome.to && short.has(key)) continue; // still missing: its Dead Plant stays
+    const kind = placedAt.get(key) ?? c.kind;
+    if (kind === "dead_plant") continue; // a missing Dead Plant input leaves nothing behind
+    n += (c.size ?? 1) * (c.size ?? 1);
+  }
+  return n;
+}
+
+/**
+ * Whether a farm's lost inputs usually rot into Dead Plants (decay) rather than vanish (a Blastberry
+ * blast, a Devourer root). By farm id: the Blast-Cheese family, the Shellfruit pop farms and the
+ * Devourer farm lose inputs to blasts and roots.
+ */
+export function leavesDeadPlants(farm: string): boolean {
+  return !/blast|shellfruit|devourer/.test(farm);
 }
 
 /** What is still true about the plot after the session, for the next check-in. */
@@ -157,13 +234,24 @@ function factsAfter(state: GuideState, outcome: PlotOutcome): PlotFacts | undefi
 export function confirmPlot(state: GuideState, outcome: PlotOutcome, extras: ConfirmExtras = {}): GuideState {
   const delta: Record<string, number> = {};
   addDelta(delta, outcome.selfFunded, 1);
-  addDelta(delta, outcome.spent, -1);
+  // What the player says they placed (never more than the card asked for).
+  const spent = outcome.spent.map((s) => {
+    const said = extras.placed?.[s.item];
+    return { item: s.item, count: said === undefined || !Number.isFinite(said) ? s.count : Math.max(0, Math.min(s.count, Math.floor(said))) };
+  });
+  addDelta(delta, spent, -1);
+  for (const [item, n] of Object.entries(extras.harvested ?? {})) if (Number.isFinite(n) && n > 0) addDelta(delta, [{ item, count: Math.floor(n) }], 1);
+  // Reported missing inputs rotted into Dead Plants in place. Re-placing them, or tearing the farm
+  // down, clears those Dead Plants into the stock (replay visit 16: the repair took 6 Gloomgourd but
+  // never gave back the 6 Dead Plants cleared from their cells).
+  const cleared = extras.deadPlantsCleared ?? clearedDeadPlants(state, outcome);
+  if (cleared > 0) addDelta(delta, [{ item: "dead_plant", count: Math.floor(cleared) }], 1);
   const harvests = Math.max(0, Math.floor(extras.zombudHarvests ?? 0));
   const perHarvest = Math.max(0, Math.floor(extras.zombudPerHarvest ?? 0));
   if (harvests > 0 && perHarvest > 0) {
     // Each harvest turns the ring's Dead Plants into one Zombud each (not yield-scaled), and the
-    // layout then needs those Dead Plants placed again.
-    addDelta(delta, [{ item: "zombud", count: perHarvest }], 1, harvests);
+    // layout then needs those Dead Plants placed again. An import already counted the Zombuds.
+    if (!extras.zombudsCounted) addDelta(delta, [{ item: "zombud", count: perHarvest }], 1, harvests);
     addDelta(delta, [{ item: "dead_plant", count: perHarvest }], -1, harvests);
   }
   const inventory = { ...state.inventory };
@@ -178,7 +266,14 @@ export function confirmPlot(state: GuideState, outcome: PlotOutcome, extras: Con
   // The script's "built once" memory only advances on entries the player actually made.
   const memory = outcome.action === "enter" ? { builtOnce: { ...outcome.builtOnce } } : state.memory;
   const confirmation: Confirmation = { plotId: outcome.plotId, before: state.plots[outcome.plotId], delta, memory: state.memory };
-  return { ...state, inventory, plots: { ...state.plots, [outcome.plotId]: plot }, memory, confirmations: { ...state.confirmations, [outcome.plotId]: confirmation } };
+  return {
+    ...state,
+    inventory,
+    plots: { ...state.plots, [outcome.plotId]: plot },
+    memory,
+    confirmations: { ...state.confirmations, [outcome.plotId]: confirmation },
+    lastConfirmations: { ...(state.lastConfirmations ?? {}), [outcome.plotId]: confirmation },
+  };
 }
 
 /** Skip a plot this visit (e.g. it is waiting for Dead Plants / Fermento the player hasn't farmed yet). */
@@ -200,20 +295,94 @@ export function undoPlot(state: GuideState, plotId: PlotId): GuideState {
   }
   const confirmations = { ...state.confirmations };
   delete confirmations[plotId];
-  return { ...state, inventory, plots: { ...state.plots, [plotId]: confirmation.before }, memory: confirmation.memory, confirmations };
+  const lastConfirmations = { ...(state.lastConfirmations ?? {}) };
+  delete lastConfirmations[plotId];
+  return { ...state, inventory, plots: { ...state.plots, [plotId]: confirmation.before }, memory: confirmation.memory, confirmations, lastConfirmations };
+}
+
+/**
+ * "Not what's there?" after the visit is over: the plot's last confirmation was not true (pressed
+ * before doing it, or by mistake). Puts back the stock it took and gives the plot the farm the player
+ * says is there. The script memory goes back too when the confirmation entered a farm. Unlike
+ * `undoPlot`, this works on a later visit (the plot isn't marked as done this visit afterwards).
+ */
+export function takeBackLast(state: GuideState, plotId: PlotId, farm: string): GuideState {
+  const last = state.lastConfirmations?.[plotId];
+  if (!last) return setFarm(state, plotId, farm);
+  const inventory = { ...state.inventory };
+  for (const [item, change] of Object.entries(last.delta)) {
+    const next = (inventory[item] ?? 0) - change;
+    if (next > 0) inventory[item] = next;
+    else delete inventory[item];
+  }
+  const lastConfirmations = { ...(state.lastConfirmations ?? {}) };
+  delete lastConfirmations[plotId];
+  const confirmations = { ...state.confirmations };
+  delete confirmations[plotId];
+  return { ...state, inventory, plots: { ...state.plots, [plotId]: { farm } }, memory: last.memory, confirmations, lastConfirmations };
+}
+
+/**
+ * The Keep card's "Some missing": the player says which paid inputs are gone (by item, as counts).
+ * Becomes `facts.missing` cells (the layout's anchors of that item, in layout order), so the
+ * projection re-plans the card: re-place from stock (confirming takes them off) or move on. Counts
+ * above what the layout has are capped. An empty map clears the report.
+ */
+export function reportMissing(state: GuideState, catalog: Catalog, plotId: PlotId, missing: Record<string, number>): GuideState {
+  const plot = state.plots[plotId];
+  const farm = farmOf(catalog, plotId, plot.farm);
+  const cells: Cell[] = [];
+  for (const [item, n] of Object.entries(missing)) {
+    const anchors = farm.layout.plants.filter((p) => p.kindId === item && p.origin === "placed");
+    for (const a of anchors.slice(0, Math.max(0, Math.floor(n)))) cells.push({ row: a.row, col: a.col, kind: a.kindId, size: a.size });
+  }
+  const facts: PlotFacts = { missing: cells, standing: plot.facts?.standing ?? [], devourerRefresh: plot.facts?.devourerRefresh ?? false };
+  return setFacts(state, plotId, facts);
+}
+
+/** Missing inputs as counts per item (the inverse of `reportMissing`), for the card's steppers. */
+export function missingCounts(catalog: Catalog, plotId: PlotId, plot: PlotInput): Record<string, number> {
+  const farm = farmOf(catalog, plotId, plot.farm);
+  const out: Record<string, number> = {};
+  for (const c of plot.facts?.missing ?? []) {
+    const at = farm.layout.plants.find((p) => p.row === c.row && p.col === c.col && p.origin === "placed");
+    if (at) out[at.kindId] = (out[at.kindId] ?? 0) + 1;
+  }
+  return out;
 }
 
 export function allActed(state: GuideState): boolean {
   return Object.values(state.plots).every((p) => p.acted);
 }
 
-/** "I'm back": a new visit. Farms stay; facts carried from last time are flagged to be checked. */
+/**
+ * "Start visit": a new visit. Farms stay. Missing inputs reported last time are forgotten: the player
+ * either re-placed them (the card took them off) or will report them again on this visit's check.
+ * Growing targets carried from last time are flagged to be checked.
+ */
 export function startNewCheckIn(state: GuideState): GuideState {
   const plots: Record<PlotId, PlotInput> = {};
   for (const [id, plot] of Object.entries(state.plots)) {
-    plots[Number(id)] = { farm: plot.farm, facts: plot.facts, factsFromEarlier: plot.facts ? true : undefined };
+    const facts = plot.facts ? { ...plot.facts, missing: [], devourerRefresh: false } : undefined;
+    const kept = hasFacts(facts) ? facts : undefined;
+    plots[Number(id)] = { farm: plot.farm, facts: kept, factsFromEarlier: kept ? true : undefined };
   }
-  return { ...state, plots, confirmations: {} };
+  return { ...state, plots, confirmations: {}, visit: (state.visit ?? 0) + 1, previousVisitStock: { ...state.inventory } };
+}
+
+/** Setup finished: the page leaves the setup steps for the dashboard (visit 1). */
+export function finishSetup(state: GuideState, stockMode: StockMode): GuideState {
+  return { ...state, setupDone: true, stockMode, visit: state.visit ?? 1, confirmations: {} };
+}
+
+/**
+ * A plausibility check for a harvest the player typed: how many items a farm usually gives per visit,
+ * from its plan yield (per farm visit) and duration (cycles), at the player's visit interval in
+ * cycles. Null when the farm grows nothing the flow tracks. Used to ask "Nothing from Plot 1?".
+ */
+export function usualHarvest(perVisitYield: number, farmCycles: number, visitCycles: number): number | null {
+  if (!(perVisitYield > 0) || !(farmCycles > 0) || !(visitCycles > 0)) return null;
+  return Math.round((perVisitYield / farmCycles) * visitCycles);
 }
 
 /** The player corrected where a plot is: new farm, unknown facts, not acted. */
@@ -256,7 +425,14 @@ function cleanFacts(raw: unknown): PlotFacts | undefined {
   if (!raw || typeof raw !== "object") return undefined;
   const r = raw as Partial<PlotFacts>;
   const facts: PlotFacts = {
-    missing: Array.isArray(r.missing) ? r.missing.filter(isCell).map((c) => ({ row: c.row, col: c.col })) : [],
+    missing: Array.isArray(r.missing)
+      ? r.missing.filter(isCell).map((c) => ({
+          row: c.row,
+          col: c.col,
+          ...(typeof c.kind === "string" ? { kind: c.kind } : {}),
+          ...(Number.isInteger(c.size) && (c.size as number) > 0 ? { size: c.size } : {}),
+        }))
+      : [],
     standing: Array.isArray(r.standing)
       ? r.standing
           .filter((s): s is StandingPlant => isCell(s) && typeof (s as StandingPlant).kind === "string")
@@ -271,7 +447,7 @@ function cleanFacts(raw: unknown): PlotFacts | undefined {
 export function restoreState(raw: unknown, flow: FlowsFile, catalog: Catalog, defaults: Settings): GuideState | null {
   if (!raw || typeof raw !== "object") return null;
   const r = raw as Partial<GuideState> & { version?: number };
-  if (r.version !== 2 && r.version !== STORAGE_VERSION) return null; // the first Guide's shape is not migrated
+  if (r.version !== 2 && r.version !== 3 && r.version !== STORAGE_VERSION) return null; // the first Guide's shape is not migrated
   const base = initialState(flow, defaults, {});
   const inventory: Record<string, number> = {};
   for (const [item, amount] of Object.entries(r.inventory ?? {})) {
@@ -287,14 +463,41 @@ export function restoreState(raw: unknown, flow: FlowsFile, catalog: Catalog, de
   const settings: Settings = r.settings
     ? { ...defaults, ...r.settings, playerStats: { ...defaults.playerStats, ...r.settings.playerStats }, config: defaults.config, policies: defaults.policies }
     : defaults;
-  const checkEvery = r.version === STORAGE_VERSION ? (r.checkEvery === null ? null : typeof r.checkEvery === "number" && r.checkEvery > 0 ? r.checkEvery : DEFAULT_CHECK_EVERY) : DEFAULT_CHECK_EVERY;
+  const checkEvery = r.version !== 2 ? (r.checkEvery === null ? null : typeof r.checkEvery === "number" && r.checkEvery > 0 ? r.checkEvery : DEFAULT_CHECK_EVERY) : DEFAULT_CHECK_EVERY;
   const builtOnce = r.memory?.builtOnce && typeof r.memory.builtOnce === "object" ? r.memory.builtOnce : {};
   const confirmations: Record<PlotId, Confirmation> = {};
   for (const [id, c] of Object.entries(r.confirmations ?? {})) {
     if (c && plots[Number(id)]?.acted && c.before && typeof c.before.farm === "string" && c.delta && typeof c.delta === "object") confirmations[Number(id)] = c;
   }
   const lastImport = cleanLastImport(r.lastImport);
-  return withSettings({ inventory, plots, settings, memory: { builtOnce }, checkEvery, confirmations, ...(lastImport ? { lastImport } : {}) }, settings, checkEvery);
+  const lastConfirmations: Record<PlotId, Confirmation> = {};
+  for (const [id, c] of Object.entries(r.lastConfirmations ?? {})) {
+    if (c && plots[Number(id)] && c.before && typeof c.before.farm === "string" && c.delta && typeof c.delta === "object") lastConfirmations[Number(id)] = c;
+  }
+  // v2/v3 players used the Guide before setup existed: they are set up, and their stock mode is what they used.
+  const setupDone = r.version === STORAGE_VERSION ? r.setupDone === true : true;
+  const stockMode: StockMode | undefined = r.stockMode === "import" || r.stockMode === "hand" ? r.stockMode : lastImport ? "import" : setupDone ? "hand" : undefined;
+  const previousVisitStock: Record<string, number> = {};
+  for (const [item, n] of Object.entries(r.previousVisitStock ?? {})) if (typeof n === "number" && Number.isFinite(n) && n > 0) previousVisitStock[item] = Math.floor(n);
+  return withSettings(
+    {
+      inventory,
+      plots,
+      settings,
+      memory: { builtOnce },
+      checkEvery,
+      confirmations,
+      ...(lastImport ? { lastImport } : {}),
+      setupDone,
+      ...(stockMode ? { stockMode } : {}),
+      ...(typeof r.visit === "number" && r.visit > 0 ? { visit: Math.floor(r.visit) } : {}),
+      ...(Object.keys(previousVisitStock).length ? { previousVisitStock } : {}),
+      ...(typeof r.stockCheckedAt === "number" && Number.isFinite(r.stockCheckedAt) ? { stockCheckedAt: r.stockCheckedAt } : {}),
+      ...(Object.keys(lastConfirmations).length ? { lastConfirmations } : {}),
+    },
+    settings,
+    checkEvery
+  );
 }
 
 function cleanLastImport(raw: unknown): LastImport | undefined {

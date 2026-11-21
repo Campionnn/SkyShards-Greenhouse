@@ -15,6 +15,9 @@ export type PlotId = number;
 export interface Cell {
   row: number;
   col: number;
+  /** Missing-input reports only: what stood there and its size (a decayed plant leaves a Dead Plant of that footprint). */
+  kind?: string;
+  size?: number;
 }
 
 /** A target mutation the player says is standing on one of the farm's target cells. */
@@ -162,6 +165,30 @@ export interface RunTimeline {
   supplyShortAt: Record<string, number | null>;
   /** Paid items placed over the whole run (this login's placements included), by item. */
   placed?: Record<string, number>;
+  /**
+   * The fields below are always set by `runOne`; they are optional so hand-built timelines (tests,
+   * the worker pool's fakes) still type-check. Readers treat a missing one as empty.
+   *
+   * Paid placements by item, then farm (step id), this login's projection included, pick-ups
+   * refunded. Summed over farms it equals `placed[item]`.
+   */
+  placedByFarm?: Record<string, Record<string, number>>;
+  /** Spawns that stood on a paid layout input cell of their own kind (never paid for): item -> farm -> plants. */
+  standIn?: Record<string, Record<string, number>>;
+  /** Of those, plants removed without being harvested (blown up, decayed, broken): used up in place. */
+  lostInPlace?: Record<string, number>;
+  /** Check-ins to Done, this one included (equals `logins`). */
+  checkIns?: number;
+  /** Check-ins where at least one plot changes farm (Done excluded), this one included when it does. */
+  farmChanges?: number;
+  /** Per plot: the farm it is on after this check-in and how long the run kept it there from now. */
+  current?: Record<PlotId, { farm: string; cycles: number; seconds: number }>;
+  /** Seconds from now to the first simulated session after this check-in (null: none before Done). */
+  firstSessionSeconds?: number | null;
+  /** Spawned plants harvested per farm, by item (the arrival harvest of the farm a plot is on). */
+  harvestByFarm?: Record<string, Record<string, number>>;
+  /** Check-ins per farm (a plot on that farm at a check-in), to turn harvestByFarm into per-visit numbers. */
+  harvestSessions?: Record<string, number>;
 }
 
 export interface Spread {
@@ -188,7 +215,14 @@ export interface Forecast {
   completed: number;
   /** Null when no run finished: a capped run is not a completion time. */
   seconds: Spread | null;
+  /** Check-ins to Done (the same as `checkIns`; kept for the page until it moves over). */
   logins: Spread | null;
+  /** Check-ins to Done, this one included ("~190 visits"). */
+  checkIns: Spread | null;
+  /** Check-ins where some plot changes farm ("~27 farm changes"). */
+  farmChanges: Spread | null;
+  /** Typical hours from now to the next simulated check-in ("visits land every ~7 h"); null when none. */
+  checkInHours: number | null;
   supplies: SupplyRow[];
   medoidSeed: number;
 }

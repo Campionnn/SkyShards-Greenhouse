@@ -42,7 +42,7 @@ const STORAGE_KEYS = {
  * (`restoreState` in src/guide/checkin.ts); versions before 2 are discarded, 2 is migrated.
  */
 export interface StoredGuideState {
-  version: 2 | 3;
+  version: 2 | 3 | 4;
   inventory: Record<string, number>;
   plots: Record<number, { farm: string; facts?: unknown; acted?: boolean; factsFromEarlier?: boolean }>;
   settings: Scenario["settings"];
@@ -55,6 +55,13 @@ export interface StoredGuideState {
   precision?: "quick" | "normal" | "thorough";
   /** The last Hypixel import (src/guide/checkin.ts `LastImport`), for "Import again". */
   lastImport?: { username: string; profileId: string; profileName: string; fetchedAt: number; appliedAt?: number; items: Record<string, number> };
+  /** v4: first-visit setup done, how the stock is kept, visit counter, last visit stock, last import applied, last confirmation per plot. */
+  setupDone?: boolean;
+  stockMode?: "import" | "hand";
+  visit?: number;
+  previousVisitStock?: Record<string, number>;
+  stockCheckedAt?: number;
+  lastConfirmations?: Record<number, { plotId: number; before: { farm: string }; delta: Record<string, number>; memory: { builtOnce: Record<string, number> } }>;
 }
 
 /** The Guide's whole-flow totals: per mutation, the typical amount the flow uses from an empty start. */
@@ -316,7 +323,7 @@ export class LocalStorageManager {
   /** Only shape-checked here; the Guide validates it against the flow before use. Old shapes are dropped. */
   static loadGuideState(variant: GuideVariant = "three"): StoredGuideState | null {
     const data = this.load<StoredGuideState>(guideKey(variant));
-    if (!data || typeof data !== "object" || (data.version !== 2 && data.version !== 3)) return null;
+    if (!data || typeof data !== "object" || (data.version !== 2 && data.version !== 3 && data.version !== 4)) return null;
     return data;
   }
 

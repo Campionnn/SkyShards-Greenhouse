@@ -1,12 +1,31 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { defaultSettings } from "../simulator";
-import { buildPlan, createGuideEnv, goalItems, initialState, medoid, parseFlows, runForecast, runOne, sequenceDistance, spread, summarise, toInput, type FlowsFile, type RunTimeline } from "./index";
+import {
+  buildPlan,
+  createGuideEnv,
+  forwardActivity,
+  goalItems,
+  guideDefaultSettings,
+  initialState,
+  medoid,
+  parseFlows,
+  runForecast,
+  runOne,
+  sequenceDistance,
+  spread,
+  summarise,
+  toInput,
+  type FlowsFile,
+  type RunTimeline,
+} from "./index";
 
 const guideEnv = createGuideEnv();
 const flow: FlowsFile = parseFlows(readFileSync("public/greenhouse/flows/rose-dragon.flows.json", "utf8"));
 const SUPPLIED = toInput(initialState(flow, defaultSettings()));
 const runs = runForecast(flow, SUPPLIED, guideEnv, [1, 2]);
+/** The Guide's own defaults: every 8 hours (3 cycles of ~2.4 h). */
+const GUIDE = toInput(initialState(flow, guideDefaultSettings()));
 
 describe("runOne", () => {
   it("plays the flow to Done from the starter supplies, without debt", () => {
@@ -52,7 +71,47 @@ describe("runOne", () => {
   }, 60_000);
 });
 
+describe("runOne: the next check-in and what the runs are made of", () => {
+  const n = (GUIDE.settings.activity as { n: number }).n;
+  const fixed = runOne(flow, GUIDE, 3, guideEnv);
+
+  it("simulates the next check-in one interval after this one (not one cycle later)", () => {
+    expect(forwardActivity(GUIDE.settings.activity)).toEqual({ kind: "everyN", n, offset: n - 1 });
+    expect(forwardActivity({ kind: "windows", windows: [{ from: 18, to: 23 }] })).toEqual({ kind: "windows", windows: [{ from: 18, to: 23 }] });
+    const old = runOne(flow, GUIDE, 3, guideEnv, { firstSessionFix: false });
+    expect(Math.round(fixed.firstSessionSeconds! / 3600)).toBe(7);
+    expect(Math.round(old.firstSessionSeconds! / 3600)).toBe(2);
+  }, 120_000);
+
+  it("places by farm what it places in total, and splits check-ins from farm changes", () => {
+    for (const [item, count] of Object.entries(fixed.placed ?? {})) {
+      if (item === "dead_plant" || item === "fermento") continue;
+      expect(Object.values(fixed.placedByFarm?.[item] ?? {}).reduce((s, x) => s + x, 0)).toBe(count);
+    }
+    expect(fixed.placedByFarm?.choconut?.cream).toBeGreaterThan(0);
+    expect(fixed.checkIns).toBe(fixed.logins);
+    expect(fixed.farmChanges).toBeGreaterThan(10);
+    expect(fixed.farmChanges!).toBeLessThan(fixed.checkIns!);
+    // This check-in's farms, and how long each stays from now.
+    for (const plotId of [1, 2, 3]) expect(fixed.current?.[plotId]?.farm).toBe(fixed.farms[plotId][0] ?? "hub");
+  });
+
+  it("records spawns that grow on their own input cell (the Zombud farm's second Fleshtrap)", () => {
+    const some = runForecast(flow, GUIDE, guideEnv, [4, 5, 6, 7]);
+    expect(some.some((r) => (r.standIn?.fleshtrap?.zombud ?? 0) > 0)).toBe(true);
+    for (const r of some) for (const [item, n] of Object.entries(r.lostInPlace ?? {})) expect(n).toBeLessThanOrEqual(Object.values(r.standIn?.[item] ?? {}).reduce((s, x) => s + x, 0));
+  }, 180_000);
+});
+
 describe("summarise and buildPlan", () => {
+  it("splits visits into check-ins and farm changes, and says how far apart check-ins land", () => {
+    const f = summarise([runOne(flow, GUIDE, 3, guideEnv)], {});
+    expect(f.checkIns!.median).toBe(f.logins!.median);
+    expect(f.farmChanges!.median).toBeLessThan(f.checkIns!.median);
+    expect(f.checkInHours).toBeGreaterThan(6.5);
+    expect(f.checkInHours).toBeLessThan(8);
+  }, 120_000);
+
   it("reconciles the supplies list against what is owned", () => {
     const forecast = summarise(runs, { dead_plant: 10, fermento: 50 });
     const deadPlant = forecast.supplies.find((r) => r.item === "dead_plant")!;

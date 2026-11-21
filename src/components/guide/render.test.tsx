@@ -5,28 +5,34 @@ import { defaultSettings } from "../../simulator";
 import {
   buildCatalog,
   buildPlan,
+  cardTarget,
   createGuideEnv,
   decideLogin,
   farmOf,
-  flowNeeds,
   initialState,
+  itemName,
   parseFlows,
+  plotOrder,
+  reportMissing,
   runForecast,
   scriptKnobs,
-  scriptMarks,
+  scriptModel,
   setFarm,
   summarise,
   toInput,
+  visitView,
+  zombudYield,
   type FlowsFile,
-  type RunTimeline,
+  type GuideState,
 } from "../../guide";
 import { FarmPicture } from "./FarmPicture";
 import { PlotCard } from "./PlotCard";
 import { ForecastStrip } from "./ForecastStrip";
 import { ImportDialog, ImportPanel } from "./ImportDialog";
-import { FlowNeedsPanel } from "./FlowNeeds";
 import { HowTo, HowToHint } from "./HowTo";
 import { formatDuration, scheduleText, timeAgo } from "./format";
+import { alsoGotItems, claimText, confirmText, isLossy, stopFromWaitFor } from "./cardText";
+import { AlsoGot } from "./cardParts";
 
 // Server-render the Guide's panels against real decisions (no browser, no workers).
 
@@ -39,10 +45,10 @@ const knobs = scriptKnobs(flow);
 const state = initialState(flow, defaultSettings(), { dead_plant: 250, fermento: 50, ashwreath: 60, choconut: 120 });
 const outcomes = decideLogin(flow, toInput(state), guideEnv);
 const noop = () => {};
-/** A finished forecast run that placed these items. */
-const needsRun = (placed: Record<string, number>): RunTimeline => ({ seed: 1, visits: [], farms: {}, cycles: 1, elapsedSeconds: 1, logins: 1, done: true, debtEvents: 0, supplyNeed: {}, supplyShortAt: {}, placed });
 /** SSR text without React's <!-- --> separators and with entities decoded. */
 const text = (html: string) => html.replace(/<!-- -->/g, "").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+/** Visible text only (tags dropped). */
+const words = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 const card = (plotId: number, overrides: Partial<Parameters<typeof PlotCard>[0]> = {}) =>
   text(renderToString(
     <PlotCard
@@ -65,6 +71,9 @@ const card = (plotId: number, overrides: Partial<Parameters<typeof PlotCard>[0]>
       {...overrides}
     />
   ));
+/** A card for a state of the player's own (plot facts, other farms). */
+const cardFor = (s: GuideState, plotId: number, overrides: Partial<Parameters<typeof PlotCard>[0]> = {}) =>
+  card(plotId, { plot: s.plots[plotId], outcome: decideLogin(flow, toInput(s), guideEnv).find((o) => o.plotId === plotId) ?? null, ...overrides });
 
 /** Whether the button whose aria-label starts with `label` is the kit's primary (go-filled) button. */
 const isPrimary = (html: string, label: string) => {
@@ -93,69 +102,189 @@ describe("FarmPicture", () => {
 });
 
 describe("PlotCard", () => {
-  it("shows the destination farm, its cost and a per-plot confirmation", () => {
+  it("a switch card: the destination, what to place with a count, and Built it first", () => {
     const html = card(1);
     expect(html).toContain("Plot 1");
     expect(html).toContain("Next up");
     expect(html).toContain("Switch to Commons farm");
-    expect(html).toContain("Place from your inventory");
+    expect(html).toContain("Place from your stock (gold cells)");
     expect(html).toContain("Dead Plant");
+    // The placed count, defaulting to what the card asks for.
+    expect(html).toContain('aria-label="One more: Dead Plant placed"');
+    expect(words(html)).toContain("of 8");
     // A short label; the accessible name still says which plot and farm.
-    expect(html).toMatch(/aria-label="Did it: Plot 1 is on Commons farm"[^>]*>.{0,400}Did it<\/button>/s);
-    expect(html.replace(/<[^>]+>/g, "")).toContain("Now on Empty farmland");
-    expect(html).toContain("Wrong farm?");
-    expect(html).not.toContain("Not right?");
-    // The confirm button comes before the instruction and the farm picture, so it never moves when sections below change.
-    expect(html.indexOf("Did it: Plot 1")).toBeLessThan(html.indexOf("Switch to Commons farm"));
-    expect(html.indexOf("Did it: Plot 1")).toBeLessThan(html.indexOf("Place from your inventory"));
-    expect(html.indexOf("Did it: Plot 1")).toBeLessThan(html.indexOf("data:image/png;base64"));
-    expect(html).not.toContain("What's on the plot");
+    expect(html).toMatch(/aria-label="Built it: Plot 1 is on Commons farm"[^>]*>.{0,400}Built it<\/button>/s);
+    expect(words(html)).toContain("Now on Empty farmland");
+    expect(html).toContain("Not what's there?");
+    expect(html).not.toContain("Wrong farm?");
+    expect(html).not.toContain("Did it");
+    // The confirm button comes before the instruction, the picture and the steps, so it never moves.
+    expect(html.indexOf("Built it: Plot 1")).toBeLessThan(html.indexOf("Switch to Commons farm"));
+    expect(html.indexOf("Built it: Plot 1")).toBeLessThan(html.indexOf("Place from your stock"));
+    expect(html.indexOf("Built it: Plot 1")).toBeLessThan(html.indexOf("data:image/png;base64"));
     // Dead Plants and Fermento are farmed, never bought.
-    expect(html.replace(/<[^>]+>/g, " ")).not.toMatch(/\b(buy|bought|bazaar|shopping)\b/i);
+    expect(words(html)).not.toMatch(/\b(buy|bought|bazaar|shopping)\b/i);
+    expect(words(html)).not.toMatch(/\bripe\b/i);
   });
 
-  it("shows progress bars and tips when keeping a farm", () => {
+  it("a Keep card on a farm that loses inputs: the button is the claim, with Some missing beside it", () => {
+    const onCommons = setFarm(state, 1, "commons");
+    const html = cardFor(onCommons, 1);
+    expect(html).toContain("Keep Commons farm");
+    expect(html).toMatch(/aria-label="Checked Plot 1: all 8 Dead Plant there on Commons farm"[^>]*>.{0,400}All 8 Dead Plant there<\/button>/s);
+    expect(html).toContain('aria-label="Plot 1: some are missing"');
+    expect(html).toContain("Some missing");
+    expect(isPrimary(html, "Checked Plot 1")).toBe(true);
+    expect(isPrimary(html, "Plot 1: some are missing")).toBe(false);
+    // Not pre-answered: nothing is open until the player says so.
+    expect(html).not.toContain("What's gone?");
+    // Without the page's cardTarget, the stop line reads the script's own hold list.
+    expect(words(html)).toContain("Stays until all 6 reach their marks");
+    expect(words(html)).toMatch(/Slowest: Scourroot 0 \/36/);
+    expect(html).toContain("The other 5");
+  });
+
+  it("every Keep card with placed inputs makes the claim on its button (replay: most decays hit 'safe' farms), plus the farm's chore", () => {
     const jelly = setFarm(state, 2, "jelly");
-    const [, plot2] = decideLogin(flow, toInput(jelly), guideEnv);
-    const html = card(2, { plot: jelly.plots[2], outcome: plot2 });
-    expect(html).toContain("Magic Jellybean");
-    if (plot2.action === "stay") {
-      expect(html).toMatch(/aria-label="Done with Plot 2"[^>]*>.{0,400}Done<\/button>/s);
-      expect(html).toContain("stage 12");
-    }
+    const html = cardFor(jelly, 2);
+    expect(html).toContain("Keep Magic Jellybean");
+    expect(words(html)).toContain("All 7 Duskbloom there");
+    expect(html).toContain('aria-label="Plot 2: some are missing"');
+    expect(html).not.toContain("Done with Plot");
+    // Not one of the farms that lose inputs most often: the quieter line.
+    expect(words(html)).toContain("Placed inputs can decay while you're away");
+    expect(words(html)).not.toContain("often decay");
+    // The chore is a step with a count (Jellybeans broken are added on confirm), above the stop line.
+    expect(html).toContain("Break Magic Jellybeans at stage 12 or higher");
+    expect(html).toContain('aria-label="One more: Broken this visit"');
+    expect(html.indexOf("stage 12 or higher")).toBeLessThan(html.indexOf("Stays until"));
   });
 
-  it("shows a done plot with undo", () => {
-    const html = card(1, { outcome: null, plot: { farm: "commons", acted: true }, canUndo: true });
+  it("some missing: the card re-places them, with Re-placed them and Back", () => {
+    const reported = reportMissing(setFarm(state, 1, "commons"), catalog, 1, { dead_plant: 8 });
+    const html = cardFor(reported, 1, { missingCounts: { dead_plant: 8 } });
+    expect(html).toContain("Repair");
+    expect(html).toContain("Re-place 8 Dead Plant");
+    expect(html).toMatch(/aria-label="Re-placed them: Plot 1, 8 Dead Plant back on Commons farm"[^>]*>.{0,400}Re-placed them<\/button>/s);
+    expect(html).toContain('aria-label="Back: nothing is missing on Plot 1"');
+    expect(html).toContain("What's gone?");
+    expect(html).toContain('aria-label="One fewer: Dead Plant missing"');
+    expect(words(html)).toContain("Re-placing them takes 8 off your stock");
+    expect(html).toContain("replant any that rotted (free)");
+    // The stop line is still there, the same as on the Keep card.
+    expect(words(html)).toContain("Stays until all 6 reach their marks");
+  });
+
+  it("a card that changed this visit says so above the button, and the first press only acknowledges", () => {
+    const html = card(1, { changedFrom: "Keep Commons farm" });
+    expect(html).toContain("Changed this visit.");
+    expect(html).toContain("Keep Commons farm");
+    expect(html).toContain("New instruction: read it, then press again");
+    expect(html.indexOf("Changed this visit.")).toBeLessThan(html.indexOf("New instruction"));
+    // Not green until the player has read it.
+    expect(isPrimary(html, "This card changed")).toBe(false);
+    expect(card(1)).not.toContain("Changed this visit");
+  });
+
+  it("the stop line: one condition, what it covers, and progress since the last visit", () => {
+    const model = scriptModel(flow)!;
+    const view = visitView(state, outcomes, plotOrder(flow, toInput(state)));
+    const stop = cardTarget({ plotId: 1, farm: "commons", catalog, model, view, previous: {} });
+    const html = card(1, { stop });
+    expect(words(html)).toContain("Stays until all 6 reach their marks");
+    expect(words(html)).toMatch(/Slowest: Scourroot 0 \/36/);
+    expect(words(html)).toContain("+0 since last visit");
+    expect(words(html)).toContain("36 Scourroot covers the next");
+    expect(html).toContain('role="meter"');
+    // Lonelily field on Plot 2: one product, "Stays until 22 Lonelily".
+    const plot2 = cardTarget({ plotId: 2, farm: "lonelily", catalog, model, view });
+    const lonely = card(2, { stop: plot2 });
+    expect(words(lonely)).toMatch(/Stays until 22 Lonelily/);
+    expect(words(lonely)).not.toContain("since last visit");
+    // The fallback leads with the item furthest from its mark.
+    const fb = stopFromWaitFor(1, "commons", [
+      { item: "a", have: 90, target: 100 },
+      { item: "b", have: 1, target: 10 },
+    ]);
+    expect(fb.binding?.item).toBe("b");
+    expect(fb.held.map((h) => h.item)).toEqual(["b", "a"]);
+  });
+
+  it("a Zombud farm counts harvests once: importers only take off the Dead Plants put back", () => {
+    const z = setFarm(initialState(flow, defaultSettings(), { dead_plant: 250, cindershade: 10, fleshtrap: 4 }), 2, "zombud");
+    const per = zombudYield(catalog, 2, "zombud");
+    const imported = cardFor(z, 2, { zombudPerHarvest: per, stockMode: "import" });
+    expect(imported).toContain('aria-label="One more: Zombuds harvested"');
+    expect(imported).toContain("Import again counts the Zombuds themselves");
+    expect(cardFor(z, 2, { zombudPerHarvest: per, stockMode: "hand" })).toContain("Count them here only");
+  });
+
+  it("hand entry: an 'Also got here' fold for harvests no other field asks about; importers never see it", () => {
+    const jelly = setFarm(state, 2, "jelly");
+    const hand = cardFor(jelly, 2, { stockMode: "hand" });
+    expect(hand).toContain("+ anything else you harvested here?");
+    // Folded, below the button, so it never moves the button.
+    expect(hand.indexOf("+ anything else you harvested here?")).toBeGreaterThan(hand.indexOf("Checked Plot 2: it stays"));
+    expect(cardFor(jelly, 2, { stockMode: "import" })).not.toContain("anything else you harvested");
+    expect(cardFor(jelly, 2)).not.toContain("anything else you harvested");
+    // A switch tearing the Jelly farm down: its Jellybeans (and Fermento) can be counted here.
+    expect(alsoGotItems(["magic_jellybean"], [])).toEqual(["magic_jellybean", "fermento"]);
+    // What a chore or the Zombud counter already counts isn't asked twice.
+    expect(alsoGotItems(["magic_jellybean"], ["magic_jellybean"])).toEqual(["fermento"]);
+    const open = text(renderToString(<AlsoGot id="x" plotId={2} items={["magic_jellybean", "fermento"]} values={{ fermento: 2 }} onChange={noop} open onOpen={noop} name={(id) => itemName(data, id)} />));
+    expect(open).toContain("Also got here");
+    expect(open).toContain('aria-label="One more: Fermento also got"');
+    expect(open).toContain("2 added to your stock when you press the button.");
+  });
+
+  it("a repair of inputs that rotted says the Dead Plants cleared go back", () => {
+    const jelly = reportMissing(setFarm(initialState(flow, defaultSettings(), { ...state.inventory, duskbloom: 30 }), 2, "jelly"), catalog, 2, { duskbloom: 7 });
+    const html = cardFor(jelly, 2, { missingCounts: { duskbloom: 7 } });
+    expect(html).toContain("Re-place 7 Duskbloom");
+    expect(words(html)).toContain("Re-placing them takes 7 off your stock, and the Dead Plants you clear go back");
+  });
+
+  it("a Devourer farm asks whether it was harvested, as a step", () => {
+    const d = setFarm(initialState(flow, defaultSettings(), { dead_plant: 250, puffercloud: 4, zombud: 4 }), 2, "devourer");
+    const html = cardFor(d, 2);
+    expect(html).toContain("Was the Devourer harvested, or did one of the farm's plants decay?");
+    expect(html).toContain('role="switch"');
+  });
+
+  it("a done plot: what stands there, the stop line, Undo in the footer", () => {
+    const html = card(1, { outcome: null, plot: { farm: "commons", acted: true }, canUndo: true, visitPlots: [1, 2, 3], checked: [1] });
     expect(html).toContain("Done this visit");
-    expect(html).toContain("Undo");
+    // No ✓ in the title (ux-review P2).
+    expect(html).toMatch(/<p class="text-title text-fg">Plot 1 is on Commons farm<\/p>/);
+    expect(html).toContain("Waiting on Plots 2 and 3");
+    expect(html).toContain("Undo, I didn't do this");
+    // Undo sits in the footer, below the picture, away from where the confirm button was.
+    expect(html.indexOf("Undo, I didn't do this")).toBeGreaterThan(html.indexOf("data:image/png;base64"));
+    // With every plot through, the page's banner says what to do next: the cards don't repeat it.
+    const last = card(3, { outcome: null, plot: { farm: "commons", acted: true }, visitPlots: [1, 2, 3], checked: [1, 2, 3] });
+    expect(last).toContain("Plot 3 is on Commons farm");
+    expect(last).not.toContain("Waiting on");
+    expect(last).not.toContain("I'm back");
   });
 
-  it("says a done plot is set up and which plots are still to do", () => {
-    const waiting = card(1, { outcome: null, plot: { farm: "commons", acted: true }, visitPlots: [1, 2, 3], checked: [1] });
-    expect(waiting).toContain("Plot 1 is set up on Commons farm");
-    expect(waiting).toContain("Waiting on Plots 2 and 3");
-    // With every plot through, the page's banner says what to do next: the cards don't repeat it,
-    // and never name the old "I'm back" button.
-    const last = card(3, { outcome: null, plot: { farm: "commons", acted: true }, visitPlots: [1, 2, 3], checked: [1, 2, 3] });
-    expect(last).toContain("Plot 3 is set up on Commons farm");
-    expect(last).not.toContain("Every plot is done for this visit");
-    expect(last).not.toContain("I'm back");
+  it("a done plot with a last confirmation from an earlier visit offers Not what's there?", () => {
+    const html = card(1, { outcome: null, plot: { farm: "commons" }, onTakeBack: noop });
+    expect(html).toContain("Not what's there?");
+    expect(card(1, { outcome: null, plot: { farm: "commons" } })).not.toContain("Not what's there?");
   });
 
   it("shows a skipped plot as skipped, with what it still needs, never as done", () => {
     const html = card(3, { outcome: null, plot: { farm: "hub", acted: true }, canUndo: true, skipped: "7 Dead Plant", visitPlots: [1, 2, 3], checked: [3] });
     expect(html).toContain("Skipped this visit · still needs 7 Dead Plant");
     expect(html).not.toContain("Done this visit");
-    expect(html).not.toContain("is set up on");
+    expect(html).not.toContain("is on");
     expect(html).toContain("Undo skip");
     expect(html).toContain("Waiting on Plots 1 and 2");
   });
 
   it("makes only the next plot's confirm the primary (go) button", () => {
-    expect(isPrimary(card(1, { next: true }), "Did it: Plot 1")).toBe(true);
-    expect(isPrimary(card(1, { next: false }), "Did it: Plot 1")).toBe(false);
-    expect(card(1, { next: false })).toContain('aria-label="Did it: Plot 1 is on Commons farm"');
+    expect(isPrimary(card(1, { next: true }), "Built it: Plot 1")).toBe(true);
+    expect(isPrimary(card(1, { next: false }), "Built it: Plot 1")).toBe(false);
     // The next plot is marked by a Next up pill and the select ring.
     expect(card(1, { next: true })).toContain("ring-select");
     expect(card(1, { next: false })).not.toContain("Next up");
@@ -182,34 +311,18 @@ describe("PlotCard", () => {
     // Secondary: only a confirm is ever the page's primary button.
     expect(isPrimary(html, "Add supplies for Plot 1")).toBe(false);
   });
-
-  it("shows what a farm is working towards, with whole-flow totals, even on a switch", () => {
-    const needs = flowNeeds({ gloomgourd: 60, choconut: 150 }, [needsRun({ gloomgourd: 59, choconut: 150 })], catalog, {}, scriptMarks(flow));
-    const html = card(1, { needs });
-    expect(html).toContain("Switch to Commons farm");
-    expect(html).toContain("Working towards");
-    expect(html).toMatch(/Gloomgourd/);
-    expect(html).toContain("Whole flow: 0 of ~60 covered");
-    // A done card shows the farm it stands on too.
-    expect(card(1, { needs, outcome: null, plot: { farm: "commons", acted: true } })).toContain("Working towards");
-    // While the totals are still simulating, the card still shows its bars (from the script's marks).
-    const pending = card(1, { needs: flowNeeds(null, null, catalog, {}, scriptMarks(flow)) });
-    expect(pending).toContain("Working towards");
-    expect(pending).not.toContain("Whole flow:");
-  });
 });
 
-describe("FlowNeedsPanel", () => {
-  it("sums the whole flow, and says so while it is still simulating", () => {
-    const ready = flowNeeds({ gloomgourd: 60, choconut: 150 }, [needsRun({ gloomgourd: 30, choconut: 100 })], catalog, { gloomgourd: 10 }, {}, 16);
-    const html = text(renderToString(<FlowNeedsPanel needs={ready} catalog={catalog} data={data} />));
-    // Compact on the status row; the full sentence is for screen readers and the title.
-    expect(html).toMatch(/Whole flow <b[^>]*>\d+<\/b><span[^>]*>\/~210<\/span>/);
-    expect(html).toMatch(/mutations covered, \d+ of \d+ items done/);
-    expect(html).toContain("Every item");
-    expect(html).toContain('role="meter"');
-    const pending = text(renderToString(<FlowNeedsPanel needs={flowNeeds(null, null, catalog, {}, {})} catalog={catalog} data={data} />));
-    expect(pending).toContain("counting every mutation it uses");
+describe("cardText", () => {
+  const name = (id: string) => id;
+  it("the lossy farms put the claim on the button; renamed labels name the plot", () => {
+    expect(["commons", "devourer", "blast-cheese", "blast-cheese-cheese", "chorus", "soggybud"].every(isLossy)).toBe(true);
+    expect(isLossy("jelly")).toBe(false);
+    expect(claimText([{ item: "dead_plant", count: 8 }], name)).toBe("All 8 dead_plant there");
+    expect(claimText([{ item: "a", count: 14 }, { item: "b", count: 7 }], name)).toBe("All 21 inputs there");
+    expect(confirmText("stay", 2, "Jelly").text).toBe("Checked Plot 2");
+    expect(confirmText("switch", 2, "Jelly").text).toBe("Built it");
+    expect(confirmText("stay", 1, "Commons", { repair: true }).text).toBe("Re-placed them");
   });
 });
 
@@ -233,9 +346,9 @@ describe("ForecastStrip", () => {
   const strip = (props: Partial<Parameters<typeof ForecastStrip>[0]>) =>
     text(renderToString(<ForecastStrip forecast={forecast} plan={plan} progress={null} error={null} catalog={catalog} data={data} outcomes={outcomes} onOpenSettings={noop} {...props} />));
 
-  it("summarises time to Done and supplies on one line", () => {
+  it("summarises time to the Rose Dragon and supplies on one line", () => {
     const html = strip({});
-    expect(html).toContain("to Done");
+    expect(html).toContain("to the Rose Dragon");
     expect(html).toContain("Plan");
     // Dead Plants and Fermento are farmed, never bought.
     expect(html).not.toMatch(/bazaar|\bbuy\b|bought/i);
@@ -254,7 +367,7 @@ describe("ForecastStrip", () => {
 
   it("streams, fails and stalls honestly", () => {
     expect(strip({ error: "boom" })).toContain("Forecast failed: boom");
-    expect(strip({ forecast: { ...forecast, seconds: null, logins: null, completed: 0 } })).toContain("reached Done");
+    expect(strip({ forecast: { ...forecast, seconds: null, logins: null, completed: 0 } })).toContain("reached the Rose Dragon");
   });
 });
 

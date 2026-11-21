@@ -38,7 +38,7 @@ export {
   type FlowVariant,
   type ItemGroup,
 } from "./flow";
-export { DEFAULT_MAX_CYCLES, PRECISION_SEEDS, SUPPLY_TOP_UP, runForecast, runOne } from "./forecast";
+export { DEFAULT_MAX_CYCLES, PRECISION_SEEDS, SUPPLY_TOP_UP, forwardActivity, runForecast, runOne, usualVisitHarvest, type ForecastRunOptions } from "./forecast";
 export { buildPlan, medoid, sequenceDistance, spread, summarise } from "./aggregate";
 export { describeWhy, explain, verbOf, type Explanation, type Verb } from "./explain";
 export { GENERAL_TIPS, farmTips, scriptKnobs, type ScriptKnobs } from "./tips";
@@ -46,7 +46,14 @@ export {
   STORAGE_VERSION,
   allActed,
   confirmPlot,
+  finishSetup,
   goalOwned,
+  leavesDeadPlants,
+  missingCounts,
+  reportMissing,
+  takeBackLast,
+  usualHarvest,
+  type StockMode,
   goalProgress,
   skipPlot,
   withSettings,
@@ -68,7 +75,42 @@ export {
   type LastImport,
 } from "./checkin";
 export { applyImportedItems, inventoryChanges, sinceLastImport, trackedFound, trackedItems, type InventoryChange } from "./importInventory";
-export { baselineTotals, flowFingerprint, flowNeeds, needsTotals, scriptMarks, type FlowNeed, type FlowNeeds } from "./needs";
+export {
+  aboutTime,
+  cardFarms,
+  cardStock,
+  cardTarget,
+  confirmedThisVisit,
+  countedItems,
+  describeCardTarget,
+  deterministicDelta,
+  farmName,
+  flowFingerprint,
+  haveOf,
+  lowMedian,
+  markConsumers,
+  needRows,
+  needsHeader,
+  onPlots,
+  perBuild,
+  planNeed,
+  rankQuantile,
+  scriptMarks,
+  scriptModel,
+  visitView,
+  type CardTarget,
+  type CardTargetArgs,
+  type Consumer,
+  type HeldProduct,
+  type MarkConsumer,
+  type NeedRow,
+  type NeedRows,
+  type NeedStatus,
+  type NeedsHeader,
+  type ScriptModel,
+  type VisitState,
+  type VisitView,
+} from "./needs";
 export { DEFAULT_CHECK_EVERY, GUIDE_DEFAULT_STATS, activityFor, guideDefaultSettings, hoursPerCycle, hoursToCycles } from "./schedule";
 export type * from "./types";
 

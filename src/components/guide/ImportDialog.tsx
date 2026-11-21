@@ -21,8 +21,10 @@ import {
   profileLabel,
   rememberedUsername,
   rememberUsername,
+  statsPatchFromImport,
   type GreenhouseStatsResponse,
 } from "../../services/playerImport";
+import type { PlayerStats } from "../../simulator/sim/state";
 import { CropImage } from "../shared/CropImage";
 import { LinkButton } from "../ui/Card";
 import { cn } from "../ui/cn";
@@ -52,6 +54,11 @@ export const ImportDialog: React.FC<{
   onApply: (changes: InventoryChange[], record: LastImport) => void;
   /** A lookup whose counts already match the Guide's totals: remembered as an import with nothing to apply. */
   onLookup?: (record: LastImport) => void;
+  /**
+   * The player's farming stats from the same lookup (Farming Fortune, Crop Growth, armour, ...), as a
+   * PlayerStats patch. Called with every apply, so the forecast uses the player's real stats.
+   */
+  onStats?: (patch: Partial<PlayerStats>) => void;
   onClose: () => void;
 }> = (props) =>
   props.open ? (
@@ -61,7 +68,7 @@ export const ImportDialog: React.FC<{
   ) : null;
 
 /** The dialog's frame and body (rendered inside ModalDialog; server-renderable on its own). */
-export const ImportPanel: React.FC<React.ComponentProps<typeof ImportDialog>> = ({ inventory, catalog, data, lastImport, onApply, onLookup, onClose }) => {
+export const ImportPanel: React.FC<React.ComponentProps<typeof ImportDialog>> = ({ inventory, catalog, data, lastImport, onApply, onLookup, onStats, onClose }) => {
   const [username, setUsername] = useState(() => lastImport?.username ?? rememberedUsername());
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -108,6 +115,8 @@ export const ImportPanel: React.FC<React.ComponentProps<typeof ImportDialog>> = 
         if (r.items && inventoryChanges(catalog, inventory, r.items).length === 0) {
           const p = r.profiles.find((x) => x.profileId === r.profileId);
           onLookup?.({ username: r.username || name.trim(), profileId: r.profileId, profileName: p ? profileLabel(p) : "", fetchedAt: at, appliedAt: at, items: trackedItems(catalog, r.items) });
+          const stats = statsPatchFromImport(r);
+          if (onStats && Object.keys(stats).length) onStats(stats);
         }
       } catch (e) {
         if (controller.signal.aborted) return;
@@ -119,7 +128,7 @@ export const ImportPanel: React.FC<React.ComponentProps<typeof ImportDialog>> = 
         }
       }
     },
-    [catalog, inventory, onLookup]
+    [catalog, inventory, onLookup, onStats]
   );
 
   // "Import again": the same player and profile, looked up as soon as the dialog opens. (`load`
@@ -138,6 +147,8 @@ export const ImportPanel: React.FC<React.ComponentProps<typeof ImportDialog>> = 
 
   const apply = () => {
     if (!resp || !found || fetchedAt === null) return;
+    const stats = statsPatchFromImport(resp);
+    if (onStats && Object.keys(stats).length) onStats(stats);
     onApply(ticked, { username: resp.username || username.trim(), profileId: resp.profileId, profileName: profile ? profileLabel(profile) : "", fetchedAt, appliedAt: Date.now(), items: trackedItems(catalog, found) });
     onClose();
   };

@@ -1,182 +1,135 @@
 /**
- * The whole flow's mutation totals, measured from simulated runs (`flowNeeds`):
- * - `FlowNeedsPanel`: one line in the status panel ("Whole flow 112 of ~759 mutations") with an
- *   "Every item" disclosure: every item, grouped like the inventory, with covered / estimated total.
- * - `WorkingTowards`: a card section for the farm a plot is on or moving to: how far each product
- *   is from the point the farm hands the plot on, plus that product's whole-flow total.
+ * Progress (docs/plans/guide-rework.md §E; replaces "Whole flow" and "Every item"). One model
+ * (src/guide/needs.ts `needRows`): everything from this check-in's own forecast runs and the stock
+ * now. Per item: have · what has to exist from here · still to make (up to), which farms use it in
+ * builds, and the plant that usually grows on its spot (Fleshtrap: needs 3, 1 grows on its spot,
+ * make 2). The header is the sum of the rows, so it always adds up.
  */
 import React, { useMemo, useState } from "react";
-import { Check, ChevronDown, LoaderCircle } from "lucide-react";
+import { Check, ChevronRight, LoaderCircle } from "lucide-react";
 import type { GameData } from "../../simulator/data/types";
-import { GROUP_LABELS, groupedItems, itemName, needsTotals, type Catalog, type FlowNeeds, type WaitFor } from "../../guide";
+import { GROUP_LABELS, groupedItems, itemName, type Catalog, type NeedRow, type NeedRows } from "../../guide";
 import { CropImage } from "../shared/CropImage";
 import { cn } from "../ui/cn";
 import { InfoHint } from "../ui/InfoHint";
 import { KitLabel, Switch } from "../ui/kit";
 
 const n = (v: number) => v.toLocaleString("en-US");
+const span = (r: [number, number]) => (r[0] === r[1] ? n(r[0]) : `${n(r[0])}–${n(r[1])}`);
 
-/** A neutral meter (data, not an action): the bar is `fg-meta`, full is `fg-muted`. */
-const Bar: React.FC<{ value: number; max: number; label: string; done?: boolean; className?: string }> = ({ value, max, label, done, className }) => {
-  const pct = Math.min(100, Math.round((100 * value) / Math.max(1, max)));
+/** "make 30", "make 3–70" (a whole-build range), "probably enough", "✓ enough". */
+const Status: React.FC<{ r: NeedRow }> = ({ r }) => {
+  if (r.status === "enough")
+    return (
+      <span className="inline-flex items-center gap-0.5 text-fg-muted">
+        <Check aria-hidden className="size-3" /> enough
+      </span>
+    );
+  if (r.status === "probably")
+    return (
+      <span className="text-fg-muted" title={`Enough in most runs; up to ${r.upTo} more if harvests run short`}>
+        probably enough
+      </span>
+    );
+  // Farms are built whole, so the need can jump by a build: then "make" is a range too.
+  const lo = Math.max(0, r.usesRange[0] - r.have);
+  const hi = Math.max(0, r.usesRange[1] - r.have);
+  const text = r.usesRange[0] !== r.usesRange[1] && hi > lo ? `${n(lo)}–${n(hi)}` : n(r.toMake);
   return (
-    <span className={cn("h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-line", className)} role="meter" aria-valuenow={value} aria-valuemin={0} aria-valuemax={max} aria-label={label}>
-      <span className={cn("block h-full rounded-full", done ? "bg-fg-muted" : "bg-fg-meta")} style={{ width: `${pct}%` }} />
+    <span className="text-fg-body">
+      make <b className="font-semibold tabular-nums text-fg">{text}</b>
     </span>
   );
 };
 
-export const FlowNeedsPanel: React.FC<{ needs: FlowNeeds; catalog: Catalog; data: GameData; className?: string }> = ({ needs, catalog, data, className }) => {
-  const [open, setOpen] = useState(false);
-  const [hideDone, setHideDone] = useState(false);
-  const totals = needsTotals(needs);
-  const groups = useMemo(() => groupedItems(data, catalog), [data, catalog]);
-  const pct = Math.round((100 * totals.covered) / Math.max(1, totals.total));
-  if (!needs.ready)
-    return (
-      <section className={cn("flex min-w-0 items-center gap-2 text-secondary text-fg-muted", className)} aria-label="Everything the flow needs">
-        <span className="text-fg-body">Whole flow</span>
-        <LoaderCircle aria-hidden className="size-3.5 animate-spin motion-reduce:animate-none" /> counting every mutation it uses…
-      </section>
-    );
+const Row: React.FC<{ r: NeedRow; data: GameData; open: boolean; onToggle: () => void }> = ({ r, data, open, onToggle }) => {
+  const name = itemName(data, r.item);
   return (
-    <section className={cn("min-w-0", className)} aria-label="Everything the flow needs">
-      {/* Compact, so the stock and its actions fit on the same row of the status panel. */}
-      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-secondary text-fg-muted">
-        <span className="whitespace-nowrap" title={`${n(totals.covered)} of ~${n(totals.total)} mutations covered · ${totals.done} of ${totals.items} items done · ${pct}%`}>
-          Whole flow <b className="font-semibold tabular-nums text-fg">{n(totals.covered)}</b>
-          <span className="tabular-nums">/~{n(totals.total)}</span>
-          <span className="sr-only"> mutations covered, {totals.done} of {totals.items} items done</span>
+    <li className="border-b border-line last:border-b-0">
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={open}
+        className="focus-ring-inset flex w-full cursor-pointer items-center gap-2 py-1.5 text-left text-secondary transition-colors duration-(--duration-hover) hover:bg-surface-hover pointer-coarse:min-h-11"
+      >
+        <ChevronRight aria-hidden className={cn("size-3.5 shrink-0 text-fg-meta transition-transform duration-(--duration-ink)", open && "rotate-90")} />
+        <CropImage cropId={r.item} cropName={name} width={18} height={18} showFallback={false} />
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className={cn("truncate", r.status === "enough" ? "text-fg-muted" : "text-fg-body")}>{name}</span>
+          <span className="truncate text-meta tabular-nums text-fg-meta">
+            have {n(r.have)} · needs {span(r.needsRange[0] === r.needsRange[1] ? [r.needs, r.needs] : r.needsRange)}
+            {r.grows ? ` · ${r.grows.count} grows on its spot` : ""}
+          </span>
         </span>
-        <Bar value={totals.covered} max={totals.total} label="Whole flow" done={totals.covered >= totals.total} className="w-16 flex-none" />
-        <button
-          type="button"
-          onClick={() => setOpen(!open)}
-          aria-expanded={open}
-          className="focus-ring inline-flex h-7 cursor-pointer items-center gap-1 rounded-control px-1.5 text-secondary text-fg-muted transition-colors duration-(--duration-hover) hover:bg-surface-hover hover:text-fg pointer-coarse:h-11"
-        >
-          Every item <ChevronDown aria-hidden className={cn("size-3.5 transition-transform duration-(--duration-ink)", open && "rotate-180")} />
-        </button>
-      </div>
+        <span className="shrink-0 text-right">
+          <Status r={r} />
+        </span>
+      </button>
       {open && (
-        <div className="mt-3 space-y-4 border-t border-line pt-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="flex flex-wrap items-center gap-1.5 text-secondary text-fg-muted">
-              <b className="font-semibold tabular-nums text-fg">
-                {n(totals.covered)} of ~{n(totals.total)} mutations
-              </b>
-              <span className="tabular-nums">
-                · {totals.done}/{totals.items} items · {pct}% ·
-              </span>
-              typical use from an empty start, from {needs.runs} simulated runs
-              <InfoHint title="Whole-flow totals" width={340}>
-                How many of each mutation the whole Rose Dragon flow typically uses from an empty start: what its farms place, plus what the goal keeps. Measured with your
-                schedule and stats (the middle run per item). What's left is measured the same way from where you are now, so owning what an item gets made into counts too:
-                with enough of everything made from Gloomgourd, Gloomgourd is done even with none left. Harvests are random, so these are estimates.
-              </InfoHint>
-            </span>
-            <Switch checked={hideDone} onChange={setHideDone} label="Hide done" showLabel />
-          </div>
-          {groups.map(({ group, items }) => {
-            const rows = items.map((id) => needs.items[id]).filter((r) => r && !(hideDone && r.remaining === 0));
-            if (!rows.length) return null;
-            return (
-              <div key={group}>
-                <KitLabel>{GROUP_LABELS[group]}</KitLabel>
-                <ul className="mt-1.5 grid gap-x-6 gap-y-1 sm:grid-cols-2 xl:grid-cols-3">
-                  {rows.map((r) => {
-                    const done = r.remaining === 0;
-                    return (
-                      <li key={r.item} className="flex items-center gap-2 text-secondary" title={done ? `${itemName(data, r.item)}: covered for the whole flow` : `${n(r.remaining)} more ${itemName(data, r.item)} to make`}>
-                        <CropImage cropId={r.item} cropName={itemName(data, r.item)} width={18} height={18} showFallback={false} />
-                        <span className={cn("w-28 shrink-0 truncate", done ? "text-fg-meta" : "text-fg-body")}>{itemName(data, r.item)}</span>
-                        <Bar value={r.covered} max={r.total} label={itemName(data, r.item)} done={done} />
-                        <span className={cn("w-20 shrink-0 text-right tabular-nums", done ? "text-fg-muted" : "text-fg-body")}>
-                          {done ? (
-                            <span className="inline-flex items-center gap-0.5">
-                              <Check aria-hidden className="size-3" /> {n(r.total)}
-                            </span>
-                          ) : (
-                            <>
-                              {n(r.covered)}/{n(r.total)}
-                            </>
-                          )}
-                        </span>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            );
-          })}
+        <div className="space-y-0.5 pb-2 pl-12 text-meta text-fg-muted">
+          {r.consumers.map((c) => (
+            <p key={c.farm}>
+              {c.name}: {n(c.placed)} placed
+              {c.perBuild ? (Number.isInteger(c.builds) && c.builds > 0 ? ` (${c.builds === 1 ? "1 build" : `${c.builds} builds`} × ${c.perBuild})` : ` (${c.perBuild} a build)`) : ""}
+              {c.share < 0.9 ? ` · in ${Math.round(c.share * 100)}% of runs` : ""}
+            </p>
+          ))}
+          {r.grows && (
+            <p>
+              +{r.grows.count} usually grows on its spot on the {r.grows.name} farm: it has to exist, but you don't place it.
+            </p>
+          )}
+          {r.goal > 0 && <p>Kept for the Rose Dragon: {r.goal}</p>}
+          {r.usesRange[0] !== r.usesRange[1] && (
+            <p>
+              Farms are built whole: {n(r.usesRange[0])} if the next builds are enough, up to {n(r.usesRange[1])} if they're built again.
+            </p>
+          )}
         </div>
       )}
-    </section>
+    </li>
   );
 };
 
-/**
- * "Working towards" on a plot card: each product of the farm, how many you have against the point
- * where this farm hands the plot on (the script's stock mark, or what the flow still needs if that
- * is less), and the product's whole-flow progress underneath.
- */
-export const WorkingTowards: React.FC<{
-  products: string[];
-  needs: FlowNeeds;
-  /** Stock the counts are read from (after earlier plots this visit). */
-  inventory: Readonly<Record<string, number>>;
-  /** The script's own hold list for a farm it keeps: its targets win when present. */
-  waitFor?: WaitFor[];
-  data: GameData;
-  footnote?: React.ReactNode;
-}> = ({ products, needs, inventory, waitFor = [], data, footnote }) => {
-  const rows = [...new Set(products)]
-    .map((item) => {
-      // While the totals are still being simulated, the bar uses the script's stock mark alone.
-      const need = needs.items[item] ?? null;
-      const scripted = waitFor.find((w) => w.item === item && w.target > 0);
-      const have = scripted ? scripted.have : Math.max(0, inventory[item] ?? 0);
-      const mark = needs.high[item];
-      if (!need && !scripted && mark === undefined) return null;
-      const done = !!need && need.remaining === 0 && !scripted;
-      const target = scripted ? scripted.target : done ? have : Math.max(have, Math.min(mark ?? Infinity, need ? have + need.remaining : Infinity));
-      return { item, have, target, done, need };
-    })
-    .filter((r): r is NonNullable<typeof r> => r !== null)
-    .sort((a, b) => Number(a.done) - Number(b.done));
-  if (!rows.length) return null;
+export const ProgressPanel: React.FC<{ needs: NeedRows; catalog: Catalog; data: GameData }> = ({ needs, catalog, data }) => {
+  const [open, setOpen] = useState<string | null>(null);
+  const [hideDone, setHideDone] = useState(false);
+  const groups = useMemo(() => groupedItems(data, catalog), [data, catalog]);
+  if (!needs.ready)
+    return (
+      <p className="flex items-center gap-2 text-secondary text-fg-muted" role="status">
+        <LoaderCircle aria-hidden className="size-3.5 animate-spin motion-reduce:animate-none" /> Counting what the plan still uses from where you are…
+      </p>
+    );
+  const h = needs.header;
   return (
-    <div>
-      <KitLabel>Working towards</KitLabel>
-      <ul className="mt-1.5 space-y-1.5">
-        {rows.slice(0, 8).map((r) => (
-          <li key={r.item} className="text-secondary">
-            <div className="flex items-center gap-2 text-fg-body">
-              <CropImage cropId={r.item} cropName={itemName(data, r.item)} width={16} height={16} showFallback={false} />
-              <span className={cn("w-24 shrink-0 truncate sm:w-28", r.done && "text-fg-meta")}>{itemName(data, r.item)}</span>
-              {r.done ? (
-                <span className="flex flex-1 items-center gap-1 text-fg-muted">
-                  <Check aria-hidden className="size-3" /> enough for the whole flow
-                </span>
-              ) : (
-                <>
-                  <Bar value={r.have} max={r.target} label={itemName(data, r.item)} />
-                  <span className="w-16 shrink-0 text-right tabular-nums text-fg-body">
-                    {n(r.have)}/{n(r.target)}
-                  </span>
-                </>
-              )}
-            </div>
-            {r.need && (
-              <p className="pl-6 text-meta text-fg-meta">
-                Whole flow: {n(r.need.covered)} of ~{n(r.need.total)} covered
-                {r.need.remaining > 0 ? ` · ${n(r.need.remaining)} still to make` : ""}
-              </p>
-            )}
-          </li>
-        ))}
-      </ul>
-      {footnote}
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="min-w-0 flex-1 text-secondary text-fg-muted">
+          <b className="font-semibold tabular-nums text-fg">Still to make ~{n(h.toMake)}</b> · {n(h.inStock)} of the {n(h.uses)} the plan uses from here are in your stock{" "}
+          <InfoHint title="Where these come from" width={340}>
+            From the same simulated runs as the time estimate ({needs.runs} runs), starting from your stock and plots now. "Needs" is how many have to exist until the Rose Dragon,
+            including the ones the goal keeps; "make" is what you still have to grow. Tap a row for the farms that use it.
+          </InfoHint>
+        </p>
+        <Switch checked={hideDone} onChange={setHideDone} label="Hide enough" showLabel />
+      </div>
+      {groups
+        .filter((g) => g.group !== "supplies")
+        .map(({ group, items }) => {
+          const rows = items.map((id) => needs.rows[id]).filter((r): r is NeedRow => !!r && !(hideDone && r.status === "enough"));
+          if (!rows.length) return null;
+          return (
+            <section key={group}>
+              <KitLabel>{GROUP_LABELS[group]}</KitLabel>
+              <ul className="mt-1 grid gap-x-6 @min-[52rem]:grid-cols-2">
+                {rows.map((r) => (
+                  <Row key={r.item} r={r} data={data} open={open === r.item} onToggle={() => setOpen(open === r.item ? null : r.item)} />
+                ))}
+              </ul>
+            </section>
+          );
+        })}
     </div>
   );
 };

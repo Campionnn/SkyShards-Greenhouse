@@ -54,6 +54,7 @@ export function spread(values: number[]): Spread {
 /**
  * Headline numbers. Completion time comes only from runs that finished; if none did, it is null
  * rather than the cap. The supplies list reconciles the 90th-percentile need against what is owned.
+ * Visits are split: every check-in to Done (`checkIns`) and the check-ins that change a farm.
  */
 export function summarise(runs: RunTimeline[], owned: Record<string, number>): Forecast {
   const completed = runs.filter((r) => r.done);
@@ -67,11 +68,16 @@ export function summarise(runs: RunTimeline[], owned: Record<string, number>): F
     const shortIn = more > 0 && outs.length ? spread(outs).median : null;
     return { item, needed, owned: have, more, shortIn };
   }).filter((row) => row.needed > 0 || row.owned > 0);
+  // The first simulated check-in after this one: how far apart visits land in real hours.
+  const first = pool.map((r) => r.firstSessionSeconds).filter((s): s is number => typeof s === "number");
   return {
     seeds: runs.length,
     completed: completed.length,
     seconds: completed.length ? spread(completed.map((r) => r.elapsedSeconds)) : null,
     logins: completed.length ? spread(completed.map((r) => r.logins)) : null,
+    checkIns: completed.length ? spread(completed.map((r) => r.checkIns ?? r.logins)) : null,
+    farmChanges: completed.length && completed.every((r) => typeof r.farmChanges === "number") ? spread(completed.map((r) => r.farmChanges!)) : null,
+    checkInHours: first.length ? Math.round(spread(first).median / 360) / 10 : null,
     supplies,
     medoidSeed: medoid(runs).seed,
   };

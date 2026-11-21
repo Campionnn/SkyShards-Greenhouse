@@ -12,6 +12,7 @@ import { CropImage } from "../shared/CropImage";
 import { LinkButton } from "../ui/Card";
 import { cn } from "../ui/cn";
 import { KitLabel } from "../ui/kit";
+import { InfoHint } from "../ui/InfoHint";
 import { formatDuration } from "./format";
 
 /** Two alternating neutral shades, so neighbouring farms on a lane read apart. */
@@ -34,12 +35,14 @@ export interface ForecastStripProps {
   /** This login's decisions, to flag where the forecast's first move differs. */
   outcomes: PlotOutcome[];
   onOpenSettings: () => void;
+  /** The assumptions shown on the strip (ux-review / numbers §5): visit interval and armour. */
+  assumptions?: { everyHours: number | null; armor: string };
   /** Rendered at the end of the summary line (the panel's own actions). */
   className?: string;
 }
 
 /** The summary line: the forecast's state in one sentence. */
-const Summary: React.FC<{ forecast: Forecast | null; error: string | null; data: GameData }> = ({ forecast, error, data }) => {
+const Summary: React.FC<{ forecast: Forecast | null; error: string | null; data: GameData; assumptions?: ForecastStripProps["assumptions"] }> = ({ forecast, error, data, assumptions }) => {
   if (error)
     return (
       <span className="flex items-center gap-1.5 text-body text-warn">
@@ -56,7 +59,7 @@ const Summary: React.FC<{ forecast: Forecast | null; error: string | null; data:
   if (!forecast.seconds)
     return (
       <span className="flex items-center gap-1.5 text-body text-warn">
-        <AlertTriangle aria-hidden className="size-4" /> None of {forecast.seeds} simulated runs reached Done. Check your inventory and settings.
+        <AlertTriangle aria-hidden className="size-4" /> None of {forecast.seeds} simulated runs reached the Rose Dragon. Check your inventory and settings.
       </span>
     );
   const short = forecast.supplies.filter((r) => r.more > 0);
@@ -64,11 +67,11 @@ const Summary: React.FC<{ forecast: Forecast | null; error: string | null; data:
     <span className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
       <span className="flex items-baseline gap-1.5 whitespace-nowrap">
         <span className="text-hero tabular-nums text-fg">~{formatDuration(forecast.seconds.median)}</span>
-        <span className="text-body text-fg-muted">to Done</span>
+        <span className="text-body text-fg-muted">to the Rose Dragon</span>
       </span>
       <span className="text-secondary tabular-nums whitespace-nowrap text-fg-meta">
         {formatDuration(forecast.seconds.p10)} – {formatDuration(forecast.seconds.p90)}
-        {forecast.logins && ` · ~${forecast.logins.median} visits`}
+        {forecast.farmChanges && ` · ~${forecast.farmChanges.median} farm changes`}
       </span>
       {short.length ? (
         <span className="text-secondary text-warn">
@@ -84,6 +87,16 @@ const Summary: React.FC<{ forecast: Forecast | null; error: string | null; data:
       ) : (
         <span className="text-secondary text-fg-muted">Your Dead Plants and Fermento should last</span>
       )}
+      {assumptions && (
+        <span className="inline-flex items-center gap-1 text-meta text-fg-meta">
+          assumes {assumptions.armor === "helianthus" ? "Helianthus armour" : assumptions.armor === "none" ? "no farming armour" : `${assumptions.armor} armour`}
+          {assumptions.everyHours !== null && `, a visit every ${assumptions.everyHours} h`}
+          <InfoHint title="What the estimate assumes">
+            Your stats and armour from How you play (Helianthus armour drops Fermento while you farm). Visits land on whole greenhouse cycles
+            {forecast.checkInHours ? ` (about every ${forecast.checkInHours.toFixed(1)} h with your stats)` : ""}. Change them in How you play.
+          </InfoHint>
+        </span>
+      )}
       {forecast.completed < forecast.seeds && (
         <span className="text-meta text-warn">
           {forecast.seeds - forecast.completed} of {forecast.seeds} runs didn't finish
@@ -93,7 +106,7 @@ const Summary: React.FC<{ forecast: Forecast | null; error: string | null; data:
   );
 };
 
-export const ForecastStrip: React.FC<ForecastStripProps> = ({ forecast, plan, progress, error, catalog, data, outcomes, onOpenSettings, className }) => {
+export const ForecastStrip: React.FC<ForecastStripProps> = ({ forecast, plan, progress, error, catalog, data, outcomes, onOpenSettings, assumptions, className }) => {
   const [open, setOpen] = useState(false);
   const running = progress !== null;
   // Where the simulated run's first farm on a plot differs from today's decision.
@@ -107,7 +120,7 @@ export const ForecastStrip: React.FC<ForecastStripProps> = ({ forecast, plan, pr
   return (
     <section className={cn("min-w-0", className)} aria-label="Forecast">
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-        <Summary forecast={forecast} error={error} data={data} />
+        <Summary forecast={forecast} error={error} data={data} assumptions={assumptions} />
         {plan && forecast?.seconds && (
           <button
             type="button"
@@ -137,7 +150,7 @@ export const ForecastStrip: React.FC<ForecastStripProps> = ({ forecast, plan, pr
           )}
           <Supplies forecast={forecast} data={data} />
           <p className="text-meta text-fg-meta">
-            From {forecast.seeds} simulated runs of the flow from your current check-in ({forecast.completed} reached Done). The plan is the most typical run (seed {plan.medoidSeed}).{" "}
+            From {forecast.seeds} simulated runs from where you are now ({forecast.completed} reached the Rose Dragon). The plan above is the most typical one.{" "}
             <LinkButton className="text-meta" onClick={onOpenSettings}>
               Change how often you play
             </LinkButton>
@@ -168,12 +181,12 @@ const Supplies: React.FC<{ forecast: Forecast; data: GameData }> = ({ forecast, 
   if (!forecast.supplies.length) return null;
   return (
     <div>
-      <KitLabel>Dead Plants & Fermento, to Done</KitLabel>
+      <KitLabel>Dead Plants & Fermento to keep on hand</KitLabel>
       <table className="mt-1.5 w-full max-w-md text-body">
         <thead>
           <tr className="text-left text-secondary text-fg-meta">
             <th className="py-1 font-normal">Item</th>
-            <th className="py-1 text-right font-normal">Needed</th>
+            <th className="py-1 text-right font-normal">Keep on hand</th>
             <th className="py-1 text-right font-normal">You own</th>
             <th className="py-1 text-right font-normal">Still to farm</th>
           </tr>
@@ -194,7 +207,7 @@ const Supplies: React.FC<{ forecast: Forecast; data: GameData }> = ({ forecast, 
           ))}
         </tbody>
       </table>
-      <p className="mt-1 text-meta text-fg-meta">"Needed" covers 9 in 10 simulated runs. Dead Plants and Fermento have to be farmed separately.</p>
+      <p className="mt-1 text-meta text-fg-meta">The lowest your stock gets on the way, in 9 of 10 simulated runs: most come back when farms are cleared. Dead Plants and Fermento have to be farmed separately.</p>
     </div>
   );
 };
@@ -240,7 +253,7 @@ const Timeline: React.FC<{ plan: Plan; catalog: Catalog }> = ({ plan, catalog })
                       style={{ left: `${left}%`, width: `${width}%` }}
                       title={`${farm.name}: from ${formatDuration(seg.startSeconds)} in, for ${formatDuration(seg.seconds)} (in ${Math.round(seg.share * 100)}% of runs)`}
                     >
-                      <span className="whitespace-nowrap">{farm.name}</span>
+                      <span className="block truncate">{farm.name}</span>
                     </button>
                   );
                 })}

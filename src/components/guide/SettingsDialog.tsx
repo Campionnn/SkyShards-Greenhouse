@@ -6,8 +6,10 @@
 import React from "react";
 import { Plus, RotateCcw, Trash2 } from "lucide-react";
 import type { Settings } from "../../simulator/sim/state";
+import { ARMOR_SET_LABEL, ARMOR_SETS, type ArmorSet } from "../../simulator";
 import { PRECISION_SEEDS, hoursPerCycle, hoursToCycles } from "../../guide";
 import { DialogFrame, ModalDialog } from "../ui/ModalDialog";
+import { Dropdown, MenuItem } from "../ui/Popover";
 import { IconButton, KitButton, KitLabel, Segmented } from "../ui/kit";
 import { PRECISIONS, scheduleText, type Precision } from "./format";
 import { StatInput } from "../playerStats/StatInput";
@@ -46,8 +48,8 @@ const SettingsBody: React.FC<React.ComponentProps<typeof SettingsDialog>> = ({ s
         onClose={onClose}
         footer={
           <div className="flex w-full flex-wrap items-center justify-between gap-2">
-            <ConfirmButton onConfirm={onReset} title="Forget your inventory, plots and settings and start over">
-              <RotateCcw /> Start over
+            <ConfirmButton onConfirm={onReset} title="Forget your stock, plots and settings and go through setup again">
+              <RotateCcw /> Set up again
             </ConfirmButton>
             <KitButton variant="primary" size="md" onClick={onClose}>
               Done
@@ -106,6 +108,26 @@ const SettingsBody: React.FC<React.ComponentProps<typeof SettingsDialog>> = ({ s
 
         <section className="space-y-2">
           <KitLabel>Your stats</KitLabel>
+          <p className="text-meta text-fg-meta">Import from Hypixel fills these. Only the time estimates use them.</p>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-body text-fg-body">
+            <span className="flex items-center gap-1">Farming armour</span>
+            <Dropdown label="Farming armour" width={220} align="end" button={<span className="truncate">{ARMOR_SET_LABEL[(settings.playerStats.armorSet ?? "none") as ArmorSet]}</span>}>
+              {(close) =>
+                ARMOR_SETS.map((a) => (
+                  <MenuItem
+                    key={a}
+                    checked={(settings.playerStats.armorSet ?? "none") === a}
+                    onSelect={() => {
+                      close();
+                      onChange({ ...settings, playerStats: { ...settings.playerStats, armorSet: a } }, checkEvery);
+                    }}
+                  >
+                    {ARMOR_SET_LABEL[a]}
+                  </MenuItem>
+                ))
+              }
+            </Dropdown>
+          </div>
           <div className="space-y-1.5">
             {GUIDE_STAT_KEYS.map((key) => (
               <StatInput key={key} def={STAT_FIELDS[key]} value={settings.playerStats[key] ?? 0} commitOn="blur" onChange={(v) => setStat(key, v)} />
