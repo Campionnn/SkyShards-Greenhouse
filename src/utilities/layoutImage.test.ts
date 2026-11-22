@@ -12,6 +12,8 @@ import {
   drawLayoutImage,
   fitLists,
   FLOW_IMAGE_MAX_PLOTS,
+  FLOW_IMAGE_FONT_PX,
+  FLOW_IMAGE_WIDTH,
   GRID_IMAGE_GEOM,
   gridCardSize,
   IMAGE_TOKENS,
@@ -22,6 +24,7 @@ import {
   measureLayoutImage,
   planFlowImage,
   targetSummary,
+  wrapText,
 } from "./layoutImage";
 
 const data = JSON.parse(readFileSync("public/greenhouse/data.json", "utf8"));
@@ -102,13 +105,15 @@ describe("layout image", () => {
     expect(canvas.toBuffer("image/png").length).toBeGreaterThan(1000);
   });
 
-  it("grid only: a square card with the same cell maths", () => {
+  it("grid only: a small square, sized in final pixels (Discord shows pixels as-is)", () => {
     const { width, height } = measureLayoutGrid();
     expect(width).toBe(height);
+    expect(width).toBeLessThanOrEqual(270);
+    expect(width).toBeGreaterThanOrEqual(240);
+    expect(GRID_IMAGE_GEOM.cell).toBeGreaterThanOrEqual(20);
     expect(gridCardSize(GRID_IMAGE_GEOM)).toBe(10 * GRID_IMAGE_GEOM.cell + 9 * GRID_IMAGE_GEOM.gap + 2 * GRID_IMAGE_GEOM.pad);
     expect(width).toBeGreaterThan(gridCardSize(GRID_IMAGE_GEOM));
   });
-
   it("grid only: draws the panel and outlines targets in select", () => {
     const scale = 1;
     const { width, height } = measureLayoutGrid();
@@ -128,47 +133,64 @@ describe("flow image plan", () => {
   );
   const m = { title: "", placements: [], groundTiles: [] };
   const plots = (n: number) => Array.from({ length: n }, (_, i) => ({ model: m, label: `Plot ${i + 1}` }));
-  // Discord shows images about 520 CSS px wide.
-  const SHOWN = 520;
+  const sizes = (n: number, title: string | null = "A flow") => planFlowImage({ plots: plots(n), title });
 
-  it("is landscape at 1, 2 and 3 plots, with or without a title", () => {
-    for (const n of [1, 2, 3])
-      for (const title of [null, "A flow"]) {
-        const { width, height } = measureFlowImage({ plots: plots(n), title });
-        expect(width / height, `${n} plots, title ${title}`).toBeGreaterThan(1.3);
+  it("is 440 final pixels wide at every plot count, and short", () => {
+    for (const title of [null, "A flow"]) {
+      expect(sizes(1, title).width).toBe(FLOW_IMAGE_WIDTH);
+      expect(sizes(1, title).height, "1 plot").toBeLessThanOrEqual(260);
+      for (const n of [2, 3]) {
+        expect(sizes(n, title).width, `${n} plots`).toBe(FLOW_IMAGE_WIDTH);
+        expect(sizes(n, title).height, `${n} plots, title ${title}`).toBeLessThanOrEqual(220);
       }
+    }
+    expect(FLOW_IMAGE_WIDTH).toBe(440);
   });
 
-  it("keeps cells legible at Discord's width", () => {
-    for (const n of [1, 2, 3]) {
-      const p = planFlowImage({ plots: plots(n), title: "A flow" });
-      // A cell, as shown when the whole image is scaled to SHOWN px wide.
-      expect(p.geom.cell * (SHOWN / p.width), `${n} plots`).toBeGreaterThanOrEqual(11);
-    }
+  it("keeps cells at least 11 px and text at least 11 px (final pixels)", () => {
+    for (const n of [1, 2, 3]) expect(sizes(n).geom.cell, `${n} plots`).toBeGreaterThanOrEqual(11);
+    for (const [k, px] of Object.entries(FLOW_IMAGE_FONT_PX)) expect(px, k).toBeGreaterThanOrEqual(11);
   });
 
   it("puts plots side by side without overlap, inside the image", () => {
     for (const n of [1, 2, 3]) {
-      const p = planFlowImage({ plots: plots(n), title: "A flow" });
+      const p = sizes(n);
       const card = gridCardSize(p.geom);
       expect(p.cards).toHaveLength(n);
       p.cards.forEach((c, i) => {
+        expect(c.x).toBeGreaterThanOrEqual(0);
         expect(c.x + card).toBeLessThanOrEqual(p.width);
         expect(c.y + card).toBeLessThanOrEqual(p.height);
         if (i) expect(c.x).toBeGreaterThanOrEqual(p.cards[i - 1].x + card);
         if (i) expect(c.y).toBe(p.cards[0].y);
       });
-      expect(p.brandRight).toBeLessThanOrEqual(p.width);
+      if (p.brand.kind === "row") expect(p.brand.right).toBeLessThanOrEqual(p.width);
+      else {
+        // Two panels: the brand stacks in the column right of them, which must hold "Greenhouse" at 12px (~75px).
+        expect(p.brand.x).toBeGreaterThanOrEqual(p.cards[1].x + card);
+        expect(p.brand.width).toBeGreaterThanOrEqual(80);
+      }
+    }
+    // One panel: the lists column is wide enough for a name and a count.
+    expect(sizes(1).column!.width).toBeGreaterThanOrEqual(150);
+  });
+  it("caps at three plots; the title fits in free space (no extra height)", () => {
+    expect(planFlowImage({ plots: plots(5) }).cards).toHaveLength(FLOW_IMAGE_MAX_PLOTS);
+    for (const n of [2, 3]) {
+      const a = planFlowImage({ plots: plots(n) });
+      const b = planFlowImage({ plots: plots(n), title: "T" });
+      expect(b.height).toBe(a.height);
+      expect(a.title).toBeNull();
+      expect(b.title!.width, `${n} plots`).toBeGreaterThanOrEqual(80);
+      expect(b.title!.x + b.title!.width).toBeLessThanOrEqual(b.width);
     }
   });
 
-  it("caps at three plots; the title only adds height", () => {
-    expect(planFlowImage({ plots: plots(5) }).cards).toHaveLength(FLOW_IMAGE_MAX_PLOTS);
-    const a = planFlowImage({ plots: plots(3) });
-    const b = planFlowImage({ plots: plots(3), title: "T" });
-    expect(b.width).toBe(a.width);
-    expect(b.height).toBeGreaterThan(a.height);
-    expect(a.titleY).toBeNull();
+  it("wraps a title into lines, truncating the last", () => {
+    const measure = (s: string) => s.length * 6;
+    expect(wrapText("Rose dragon ironman", 90, "", measure, 4)).toEqual(["Rose dragon", "ironman"]);
+    expect(wrapText("aaaa bbbb cccc dddd", 48, "", measure, 2)).toEqual(["aaaa", "bbbb cc…"]);
+    expect(wrapText("", 90, "", measure, 2)).toEqual([]);
   });
 
   it("summarises a plot by its targets", () => {

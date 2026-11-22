@@ -125,7 +125,21 @@ const font = (size: number, weight: 400 | 500 | 600 | 700) => `${weight} ${size}
 const NAME_FONT = font(13, 400);
 const COUNT_FONT = font(13, 400);
 
-type Measure = (text: string, f: string) => number;
+export type Measure = (text: string, f: string) => number;
+
+/** Word-wraps into at most `lines` lines of `max` px; the last line is truncated with an ellipsis. */
+export function wrapText(text: string, max: number, f: string, measure: Measure, lines: number): string[] {
+  const words = text.split(/\s+/).filter(Boolean);
+  const out: string[] = [];
+  let i = 0;
+  while (i < words.length && out.length < lines) {
+    let line = words[i++];
+    while (i < words.length && measure(line + " " + words[i], f) <= max) line += " " + words[i++];
+    if (out.length === lines - 1 && i < words.length) line += " " + words.slice(i).join(" ");
+    out.push(fit(line, max, f, measure));
+  }
+  return out;
+}
 
 /** Truncates with an ellipsis to fit `max` px. */
 function fit(text: string, max: number, f: string, measure: Measure): string {
@@ -282,8 +296,8 @@ function drawGridCard(ctx: CanvasRenderingContext2D, model: LayoutImageModel, as
   const gx = x0 + g.pad;
   const gy = y0 + g.pad;
   const at = (r: number, c: number) => ({ x: gx + c * step, y: gy + r * step });
-  // Hairlines: 1px on big cells, thinner on small ones so the grid doesn't turn into a mesh.
-  const hair = g.cell >= 28 ? 1 : 0.75;
+  // Hairlines are 1px: the small Discord images are drawn at scale 1, where anything thinner blurs.
+  const hair = 1;
   ctx.lineWidth = hair;
   for (let r = 0; r < GRID; r++) {
     for (let c = 0; c < GRID; c++) {
@@ -302,7 +316,8 @@ function drawGridCard(ctx: CanvasRenderingContext2D, model: LayoutImageModel, as
 
   const showInputs = model.showInputs ?? true;
   const showTargets = model.showTargets ?? true;
-  const outline = g.cell >= 28 ? 2 : 1.5;
+  // Whole pixels (crisp at scale 1): 2px down to 16px cells, 1px on the smallest.
+  const outline = g.cell >= 16 ? 2 : 1;
   // Inputs first, targets on top (as the Designer grid stacks them).
   const ordered = [...model.placements.filter((x) => x.kind === "input"), ...model.placements.filter((x) => x.kind === "target")];
   for (const pl of ordered) {
@@ -314,8 +329,11 @@ function drawGridCard(ctx: CanvasRenderingContext2D, model: LayoutImageModel, as
       continue;
     }
     drawGround(ctx, groundImg, x, y, span, span, 4 * k, g.cell);
-    const box = span * (pl.size === 1 ? 0.8 : 0.6);
-    drawIcon(ctx, assets.crop(pl.cropId), pl.name, x + (span - box) / 2, y + (span - box) / 2, box, pl.ground === "farmland" && GLOW_ON_FARMLAND.has(pl.cropId), Math.max(2, 5 * k));
+    // Small grids are drawn at scale 1: whole-pixel icon boxes stay crisp (the 48px grid keeps its exact maths).
+    const raw = span * (pl.size === 1 ? 0.8 : 0.6);
+    const box = g.cell < G.cell ? Math.round(raw) : raw;
+    const off = g.cell < G.cell ? Math.floor((span - box) / 2) : (span - box) / 2;
+    drawIcon(ctx, assets.crop(pl.cropId), pl.name, x + off, y + off, box, pl.ground === "farmland" && GLOW_ON_FARMLAND.has(pl.cropId), Math.max(2, 5 * k));
     if (pl.kind === "target") {
       // TARGET_GLOW: a flat inset outline in the select role.
       rr(ctx, x + outline / 2, y + outline / 2, span - outline, span - outline, 3 * k);
@@ -363,10 +381,14 @@ function drawBrand(ctx: CanvasRenderingContext2D, assets: LayoutImageAssets, x: 
 // Grid only: one square card (thumbnails, Discord media galleries)
 // ---------------------------------------------------------------------------
 
-/** The grid-only image's grid (CSS px; rendered at 3x by the share renderer). */
-export const GRID_IMAGE_GEOM: GridGeom = { cell: 32, gap: 2, pad: 8, radius: 12 };
+/**
+ * The grid-only image's grid, in FINAL pixels (rendered at scale 1). Discord shows a Components V2
+ * media-gallery image at its natural pixel size (no devicePixelRatio division), so the PNG's pixel
+ * size is its size on screen: 260×260.
+ */
+export const GRID_IMAGE_GEOM: GridGeom = { cell: 22, gap: 2, pad: 6, radius: 12 };
 /** Panel margin around the card. */
-const GRID_IMAGE_MARGIN = 8;
+const GRID_IMAGE_MARGIN = 5;
 
 /** The grid-only image's size in CSS pixels: a square. */
 export function measureLayoutGrid(): { width: number; height: number } {
@@ -375,7 +397,7 @@ export function measureLayoutGrid(): { width: number; height: number } {
 }
 
 /** The grid of a layout alone, as a square card on the panel (no lists, no title, no brand). */
-export function drawLayoutGrid(ctx: CanvasRenderingContext2D, model: LayoutImageModel, assets: LayoutImageAssets, scale = 3): void {
+export function drawLayoutGrid(ctx: CanvasRenderingContext2D, model: LayoutImageModel, assets: LayoutImageAssets, scale = 1): void {
   const { width, height } = measureLayoutGrid();
   ctx.save();
   ctx.scale(scale, scale);
@@ -407,50 +429,68 @@ export interface FlowImageModel {
 export const FLOW_IMAGE_MAX_PLOTS = 3;
 
 /**
- * The flow image is laid out at the size Discord shows it (~520 CSS px wide) and rendered at 3x, so its
- * type uses the page's scale as-is: title 15, plot header 13 semibold, meta 12, brand 13/11.
+ * The flow image's width in FINAL pixels. Discord shows a Components V2 media-gallery image at its
+ * natural pixel size (no devicePixelRatio division), so the image is laid out for 440 px at scale 1:
+ * every size below is what the reader sees.
  */
-const F = {
-  pad: 12,
-  plotGap: 10,
-  titleH: 20,
-  titleGap: 10,
-  headH: 18,
-  metaH: 16,
-  headGap: 6,
-  footGap: 10,
-  brandH: 18,
-  // One plot: the grid on the left, a column on the right.
-  colGap: 14,
-  colW: 172,
-  rowH: 22,
-  icon: 16,
-  labelH: 20,
-  sectionGap: 8,
-} as const;
-const FLOW_TYPE = { title: font(15, 600), head: font(13, 600), meta: font(12, 400), label: font(12, 600), row: font(12, 400) } as const;
-const FLOW_BRAND = { mark: 16, name: 13, by: 11, gap: 6 } as const;
+export const FLOW_IMAGE_WIDTH = 440;
 
-/** Grid geometry by plot count: as big as the ~520px width allows. */
-export function flowGridGeom(plots: number): GridGeom {
-  if (plots <= 1) return { cell: 28, gap: 2, pad: 6, radius: 12 };
-  if (plots === 2) return { cell: 21, gap: 2, pad: 6, radius: 12 };
-  return { cell: 14, gap: 1, pad: 5, radius: 8 };
+/** Text sizes in final pixels; the design system's floor is 11. */
+export const FLOW_IMAGE_FONT_PX = { head: 13, meta: 11, label: 11, row: 12, count: 11, brandName: 12, brandBy: 11 } as const;
+const FP = FLOW_IMAGE_FONT_PX;
+const FLOW_TYPE = { head: font(FP.head, 600), meta: font(FP.meta, 400), label: font(FP.label, 600), row: font(FP.row, 400), count: font(FP.count, 400) } as const;
+const FLOW_BRAND = { mark: 14, name: FP.brandName, by: FP.brandBy, gap: 5 } as const;
+
+const F = {
+  pad: 8,
+  titleH: 17,
+  titleGap: 4,
+  headH: 17,
+  metaH: 14,
+  headGap: 4,
+  footGap: 6,
+  brandH: 16,
+  // One panel: the grid on the left, a column on the right.
+  colGap: 14,
+  rowH: 18,
+  icon: 14,
+  iconGap: 6,
+  labelH: 16,
+  sectionGap: 6,
+  // Two panels: the brand stacked in the column to their right.
+  stackMark: 16,
+  stackGap: 3,
+} as const;
+
+/** Grid geometry and gap between panels, by panel count (final px; cells ≥ 11). */
+export function flowGridGeom(plots: number): GridGeom & { plotGap: number } {
+  if (plots <= 1) return { cell: 21, gap: 2, pad: 6, radius: 12, plotGap: 0 };
+  if (plots === 2) return { cell: 14, gap: 1, pad: 5, radius: 12, plotGap: 8 };
+  return { cell: 12, gap: 1, pad: 4, radius: 8, plotGap: 6 };
 }
+
+export type FlowBrandPlace =
+  /** One row, its right end at `right`, vertically centred on `cy`. */
+  | { kind: "row"; right: number; cy: number }
+  /** Mark, "Greenhouse", "by SkyShards" stacked at `x`, the last line's bottom at `bottom`. */
+  | { kind: "stack"; x: number; bottom: number; width: number };
 
 export interface FlowImagePlan {
   width: number;
   height: number;
   geom: GridGeom;
-  /** Each plot's grid card top-left (header and meta sit above it, except with one plot). */
+  /** Each panel's grid card top-left (its header and meta sit above it, except with one panel). */
   cards: Array<{ x: number; y: number }>;
-  /** Top of the plot headers (plots ≥ 2) or of the right column (one plot). */
+  /** Top of the panel headers (2–3 panels) or of the right column (one panel). */
   headTop: number;
-  /** Title baseline-centre y, when there is a title (plots ≥ 2). */
-  titleY: number | null;
-  /** The brand lockup's centre y and right edge. */
-  brandY: number;
-  brandRight: number;
+  /** The right column's x and width (one panel), else null. */
+  column: { x: number; width: number } | null;
+  /**
+   * Where the title goes (2–3 panels; with one panel it replaces the header): with 2 panels at the top
+   * of the column right of them (wrapped), with 3 in the footer row left of the brand. Null without one.
+   */
+  title: { x: number; y: number; width: number; lines: number } | null;
+  brand: FlowBrandPlace;
 }
 
 /** Where everything goes; pure maths (no canvas), exported for tests. */
@@ -458,31 +498,57 @@ export function planFlowImage(flow: FlowImageModel): FlowImagePlan {
   const n = Math.max(1, Math.min(FLOW_IMAGE_MAX_PLOTS, flow.plots.length));
   const geom = flowGridGeom(n);
   const card = gridCardSize(geom);
+  const width = FLOW_IMAGE_WIDTH;
   if (n === 1) {
-    // Landscape with one plot: grid left, title / plot / lists / brand in a column on the right.
-    const width = F.pad * 2 + card + F.colGap + F.colW;
-    const height = F.pad * 2 + card;
-    return { width, height, geom, cards: [{ x: F.pad, y: F.pad }], headTop: F.pad, titleY: null, brandY: F.pad + card - F.brandH / 2, brandRight: width - F.pad };
+    // Grid left; header, meta, Targets / Inputs and the brand in a column on the right.
+    const colX = F.pad + card + F.colGap;
+    return {
+      width,
+      height: F.pad * 2 + card,
+      geom,
+      cards: [{ x: F.pad, y: F.pad }],
+      headTop: F.pad,
+      column: { x: colX, width: width - F.pad - colX },
+      title: null,
+      brand: { kind: "row", right: width - F.pad, cy: F.pad + card - F.brandH / 2 },
+    };
   }
-  const width = F.pad * 2 + n * card + (n - 1) * F.plotGap;
+  // The title never adds height: it sits in space the panels leave free.
   const hasTitle = Boolean(flow.title);
-  const headTop = F.pad + (hasTitle ? F.titleH + F.titleGap : 0);
+  const headTop = F.pad;
   const cardY = headTop + F.headH + F.metaH + F.headGap;
+  const row = n * card + (n - 1) * geom.plotGap;
+  if (n === 2) {
+    // Two panels leave a column on the right: the brand goes there, stacked, level with the grids' bottom.
+    const x = F.pad + row + F.colGap;
+    return {
+      width,
+      height: cardY + card + F.pad,
+      geom,
+      cards: [0, 1].map((i) => ({ x: F.pad + i * (card + geom.plotGap), y: cardY })),
+      headTop,
+      column: null,
+      title: hasTitle ? { x, y: headTop, width: width - F.pad - x, lines: 4 } : null,
+      brand: { kind: "stack", x, bottom: cardY + card, width: width - F.pad - x },
+    };
+  }
+  // Three panels fill the width (centred); the brand sits in a row below them.
+  const x0 = Math.floor((width - row) / 2);
   const footTop = cardY + card + F.footGap;
-  const height = footTop + F.brandH + F.pad;
   return {
     width,
-    height,
+    height: footTop + F.brandH + F.pad,
     geom,
-    cards: Array.from({ length: n }, (_, i) => ({ x: F.pad + i * (card + F.plotGap), y: cardY })),
+    cards: Array.from({ length: n }, (_, i) => ({ x: x0 + i * (card + geom.plotGap), y: cardY })),
     headTop,
-    titleY: hasTitle ? F.pad + F.titleH / 2 : null,
-    brandY: footTop + F.brandH / 2,
-    brandRight: width - F.pad,
+    column: null,
+    // Left of the brand (~160px wide at 12/11px), on the footer row.
+    title: hasTitle ? { x: x0 + 2, y: footTop + F.brandH / 2 - F.titleH / 2, width: row - 2 - 172, lines: 1 } : null,
+    brand: { kind: "row", right: x0 + row, cy: footTop + F.brandH / 2 },
   };
 }
 
-/** The flow image's size in CSS pixels (multiply by the scale for the canvas). */
+/** The flow image's size in final pixels (at scale 1). */
 export function measureFlowImage(flow: FlowImageModel): { width: number; height: number } {
   const p = planFlowImage(flow);
   return { width: p.width, height: p.height };
@@ -512,8 +578,33 @@ export function fitLists(lengths: number[], rows: number): number[] {
   return out;
 }
 
-/** Draws the flow image at the context's origin, `scale` canvas pixels per CSS pixel. Size the canvas with measureFlowImage × scale. */
-export function drawFlowImage(ctx: CanvasRenderingContext2D, flow: FlowImageModel, assets: LayoutImageAssets, scale = 3): void {
+/** The brand stacked in a narrow column: mark, "Greenhouse", "by SkyShards", left-aligned, bottom at `bottom`. */
+function drawBrandStack(ctx: CanvasRenderingContext2D, assets: LayoutImageAssets, x: number, bottom: number) {
+  const nameH = FP.brandName + 3;
+  const byH = FP.brandBy + 3;
+  let y = bottom - byH - nameH;
+  const mark = assets.brand?.();
+  ctx.save();
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "left";
+  if (mark) {
+    const h = F.stackMark;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    draw(ctx, mark, x, y - F.stackGap - h, (mark.width / mark.height) * h, h);
+  }
+  ctx.font = font(FP.brandName, 700);
+  ctx.fillStyle = IMAGE_TOKENS.fg;
+  ctx.fillText("Greenhouse", x, y + nameH / 2);
+  y += nameH;
+  ctx.font = font(FP.brandBy, 500);
+  ctx.fillStyle = IMAGE_TOKENS.fgMeta;
+  ctx.fillText("by SkyShards", x, y + byH / 2);
+  ctx.restore();
+}
+
+/** Draws the flow image at the context's origin. Scale 1 is the intended output (Discord shows pixels as-is). */
+export function drawFlowImage(ctx: CanvasRenderingContext2D, flow: FlowImageModel, assets: LayoutImageAssets, scale = 1): void {
   const measure = measurer(ctx);
   const p = planFlowImage(flow);
   const plots = flow.plots.slice(0, FLOW_IMAGE_MAX_PLOTS);
@@ -532,56 +623,61 @@ export function drawFlowImage(ctx: CanvasRenderingContext2D, flow: FlowImageMode
     ctx.fillText(fit(s, max, f, measure), x, y);
   };
 
-  if (plots.length <= 1) {
+  if (plots.length <= 1 && p.column) {
     const plot = plots[0];
     const { x, y } = p.cards[0];
     if (plot) drawGridCard(ctx, plot.model, assets, x, y, p.geom);
-    const colX = x + card + F.colGap;
+    const colX = p.column.x;
+    const colW = p.column.width;
     let cy = p.headTop;
     const head = flow.title || plot?.label || "";
     // With a title the meta line names the plot (and its step); without one, the step or the numbers.
     const sub = !plot ? "" : flow.title ? [plot.label, plot.sub].filter(Boolean).join(" · ") : (plot.sub ?? layoutImageMeta(plot.model.placements));
-    text(head, FLOW_TYPE.title, t.fg, colX, cy + F.titleH / 2, F.colW);
-    cy += F.titleH;
+    text(head, FLOW_TYPE.head, t.fg, colX, cy + F.headH / 2, colW);
+    cy += F.headH;
     if (sub) {
-      text(sub, FLOW_TYPE.meta, t.fgMeta, colX, cy + F.metaH / 2 + 1, F.colW);
+      text(sub, FLOW_TYPE.meta, t.fgMeta, colX, cy + F.metaH / 2, colW);
       cy += F.metaH;
     }
-    cy += F.headGap + 4;
-    if (plot) {
+    cy += F.headGap + 6;
+    if (plot && p.brand.kind === "row") {
       const lists = ([["Targets", "target"], ["Inputs", "input"]] as const)
         .map(([label, kind]) => ({ label, list: countByCrop(plot.model.placements, kind) }))
         .filter((s) => s.list.length);
-      const bottom = p.brandY - F.brandH / 2 - F.sectionGap;
+      const bottom = p.brand.cy - F.brandH / 2 - F.sectionGap;
       const space = bottom - cy - lists.length * F.labelH - Math.max(0, lists.length - 1) * F.sectionGap;
       const shown = fitLists(lists.map((s) => s.list.length), Math.max(0, Math.floor(space / F.rowH)));
       lists.forEach((s, i) => {
         if (!shown[i]) return;
         if (i) cy += F.sectionGap;
-        text(s.label, FLOW_TYPE.label, t.fgMuted, colX, cy + F.labelH / 2 - 1, F.colW);
+        text(s.label, FLOW_TYPE.label, t.fgMuted, colX, cy + F.labelH / 2 - 1, colW);
         cy += F.labelH;
         const rows = shown[i];
         const more = s.list.length - rows;
         const entries = more > 0 ? s.list.slice(0, rows - 1) : s.list;
+        const nameX = colX + F.icon + F.iconGap;
         for (const e of entries) {
           const ry = cy + F.rowH / 2;
-          drawIcon(ctx, assets.crop(e.cropId), e.name, colX, ry - F.icon / 2, F.icon);
+          drawIcon(ctx, assets.crop(e.cropId), e.name, colX, Math.round(ry - F.icon / 2), F.icon);
           const count = `×${e.count}`;
-          ctx.font = FLOW_TYPE.row;
+          ctx.font = FLOW_TYPE.count;
           const countW = ctx.measureText(count).width;
           ctx.fillStyle = t.fgMeta;
-          ctx.fillText(count, colX + F.colW - countW, ry);
-          text(e.name, FLOW_TYPE.row, t.fgBody, colX + F.icon + 8, ry, F.colW - F.icon - 8 - countW - 8);
+          ctx.fillText(count, colX + colW - countW, ry);
+          text(e.name, FLOW_TYPE.row, t.fgBody, nameX, ry, colX + colW - countW - 8 - nameX);
           cy += F.rowH;
         }
         if (more > 0) {
-          text(`+ ${more + 1} more`, FLOW_TYPE.row, t.fgMeta, colX + F.icon + 8, cy + F.rowH / 2, F.colW - F.icon - 8);
+          text(`+ ${more + 1} more`, FLOW_TYPE.count, t.fgMeta, nameX, cy + F.rowH / 2, colX + colW - nameX);
           cy += F.rowH;
         }
       });
     }
   } else {
-    if (p.titleY !== null && flow.title) text(flow.title, FLOW_TYPE.title, t.fg, F.pad, p.titleY, p.width - 2 * F.pad);
+    if (p.title && flow.title) {
+      const lines = wrapText(flow.title, p.title.width, FLOW_TYPE.head, measure, p.title.lines);
+      lines.forEach((line, i) => text(line, FLOW_TYPE.head, t.fg, p.title!.x, p.title!.y + F.titleH * i + F.titleH / 2, p.title!.width));
+    }
     plots.forEach((plot, i) => {
       const { x, y } = p.cards[i];
       text(plot.label, FLOW_TYPE.head, t.fg, x + 2, p.headTop + F.headH / 2, card - 4);
@@ -590,7 +686,8 @@ export function drawFlowImage(ctx: CanvasRenderingContext2D, flow: FlowImageMode
     });
   }
 
-  drawBrand(ctx, assets, p.brandRight, p.brandY, FLOW_BRAND, "right");
+  if (p.brand.kind === "row") drawBrand(ctx, assets, p.brand.right, p.brand.cy, FLOW_BRAND, "right");
+  else drawBrandStack(ctx, assets, p.brand.x, p.brand.bottom);
   ctx.restore();
 }
 

@@ -39,8 +39,12 @@ declare const __RENDER_VERSION__: string;
 
 const argAssets = process.argv.indexOf("--assets");
 const ASSETS = argAssets > 0 ? process.argv[argAssets + 1] : dirname(fileURLToPath(import.meta.url));
-/** Canvas px per CSS px: the full image at 2x (870 wide), grid and flow at 3x (laid out at Discord's size). */
-const SCALE = { layout: 2, grid: 3, flow: 3 } as const;
+/**
+ * Canvas px per layout px. The full image (the og:image fallback) is 2x: 1788 px wide. Grid and flow
+ * are 1x on purpose: Discord shows a Components V2 media-gallery image at its natural PIXEL size (no
+ * devicePixelRatio division), so their pixel size is their size on screen (260×260; 440 wide).
+ */
+const SCALE = { layout: 2, grid: 1, flow: 1 } as const;
 const MAX_LABEL = 80;
 
 async function loadDir(dir: string): Promise<Map<string, Image>> {
