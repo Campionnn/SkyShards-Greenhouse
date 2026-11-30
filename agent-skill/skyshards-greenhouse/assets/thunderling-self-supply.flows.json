@@ -1,0 +1,98 @@
+{
+  "kind": "skyshards-greenhouse-flows",
+  "version": 1,
+  "plots": [
+    {
+      "id": 1,
+      "flow": {
+        "steps": [{ "id": "step-1", "label": "Thunderlings", "layout": { "code": "MzTSMTSpMUyqSYIBvSRHKNRLhEMEQMgidIAFE_WgOkB8iA7HpCRHiCaIOgA" }, "exits": [] }],
+        "loop": false,
+        "startIndex": 0
+      }
+    },
+    {
+      "id": 2,
+      "flow": {
+        "steps": [{ "id": "step-1", "label": "Thunderlings", "layout": { "code": "MzTSMTSpMUyqSYIBvSRHKNRLhEMEQMgidIAFE_WgOkB8iA7HpCRHiCaIOgA" }, "exits": [] }],
+        "loop": false,
+        "startIndex": 0
+      }
+    },
+    {
+      "id": 3,
+      "flow": {
+        "steps": [
+          {
+            "id": "gloom",
+            "label": "Gloomgourd (for Soggybud)",
+            "layout": { "code": "M9YxqcmucQSCRMckIJkEoRwTwSRQEEKA6CSIEoiEoyNMTyJMayKyVBKGLAA" },
+            "exits": [
+              { "when": [{ "kind": "inventoryAtLeast", "item": "gloomgourd", "qty": 100 }], "checkOnEntry": true, "to": "shade" },
+              { "when": [{ "kind": "cycles", "n": 20 }], "to": "shade" }
+            ]
+          },
+          {
+            "id": "shade",
+            "label": "Shadevine (for Duskbloom)",
+            "layout": { "code": "M9Mxr8mrcUwCwkRHKAKyQQjCdoTxE8EQLgBWm4RFMUgIKAFBCJAIAA" },
+            "exits": [
+              { "when": [{ "kind": "inventoryAtLeast", "item": "shadevine", "qty": 40 }], "checkOnEntry": true, "to": "dust" },
+              { "when": [{ "kind": "cycles", "n": 20 }], "to": "dust" }
+            ]
+          },
+          {
+            "id": "dust",
+            "label": "Dustgrain (for Duskbloom)",
+            "layout": { "code": "M6jJqnEEgkQgdEwEAkcID0YlwqSQhKGcRLgkqhawYCJcO4QGAA" },
+            "exits": [
+              { "when": [{ "kind": "inventoryAtLeast", "item": "dustgrain", "qty": 40 }], "checkOnEntry": true, "to": "lone" },
+              { "when": [{ "kind": "cycles", "n": 20 }], "to": "lone" }
+            ]
+          },
+          {
+            "id": "lone",
+            "label": "Lonelily (for Noctilume)",
+            "layout": { "code": "q8mpcaQDAAA" },
+            "exits": [
+              { "when": [{ "kind": "inventoryAtLeast", "item": "lonelily", "qty": 60 }], "checkOnEntry": true, "to": "dusk" },
+              { "when": [{ "kind": "cycles", "n": 120 }], "to": "dusk" }
+            ]
+          },
+          {
+            "id": "dusk",
+            "label": "Duskbloom (for Noctilume)",
+            "layout": { "code": "JYqxDYBADMQWiugY4EdJ7nKRKOjoGJ57Ubiw5TMyKhCMK-73eZscGrCxsGSYI2EgTe1Gg_2J8tv_ZbwM4Q5aB7PYDtuAruyGeGR9" },
+            "exits": [
+              { "when": [{ "kind": "inventoryAtLeast", "item": "duskbloom", "qty": 50 }], "checkOnEntry": true, "to": "noct" },
+              { "when": [{ "kind": "layoutShort" }], "checkOnEntry": true, "to": "noct" },
+              { "when": [{ "kind": "cycles", "n": 80 }], "to": "noct" }
+            ]
+          },
+          {
+            "id": "noct",
+            "label": "Noctilume",
+            "layout": { "code": "K9XJqTE0qkkCg8REIOGol-ioByKT9PQS9fSAJFAcKANBMNmkJIgUEIE0gvQmJqHIJkIQSBvEcAA" },
+            "exits": [
+              { "when": [{ "kind": "inventoryAtLeast", "item": "noctilume", "qty": 60 }], "checkOnEntry": true, "to": "sogg" },
+              { "when": [{ "kind": "layoutShort" }], "checkOnEntry": true, "to": "sogg" },
+              { "when": [{ "kind": "cycles", "n": 100 }], "to": "sogg" }
+            ]
+          },
+          {
+            "id": "sogg",
+            "label": "Soggybud",
+            "layout": { "code": "RYtRCgAgCEMvFEHQBXaUzc-u0OGbCKaMPcfcg-PctS8ZIKwJoJgR6AnKgZc_ck_ZS0J9E7KpjpKaHg" },
+            "exits": [
+              { "when": [{ "kind": "inventoryAtLeast", "item": "soggybud", "qty": 300 }], "checkOnEntry": true, "to": "gloom" },
+              { "when": [{ "kind": "layoutShort" }], "checkOnEntry": true, "to": "gloom" },
+              { "when": [{ "kind": "inventoryBelow", "item": "noctilume", "qty": 12 }], "to": "gloom" },
+              { "when": [{ "kind": "cycles", "n": 300 }], "to": "gloom" }
+            ]
+          }
+        ],
+        "loop": true,
+        "startIndex": 0
+      }
+    }
+  ]
+}

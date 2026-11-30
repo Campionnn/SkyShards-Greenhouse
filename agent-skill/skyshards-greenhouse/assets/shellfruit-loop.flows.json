@@ -1,0 +1,237 @@
+{
+ "kind": "skyshards-greenhouse-flows",
+ "version": 1,
+ "plots": [
+  {
+   "id": 1,
+   "flow": {
+    "steps": [
+     {
+      "id": "grow",
+      "label": "Grow 16 Blastberries",
+      "layout": {
+       "code": "K9TJqCmv0YODpKTEJDDWS3JMdARjvUQYAIpBoV5SYiJQFZBAEkNWB9OLMA8A"
+      },
+      "exits": [
+       {
+        "when": [
+         {
+          "kind": "fullyGrown",
+          "mutationId": "blastberry",
+          "count": 16
+         }
+        ],
+        "to": "explode"
+       }
+      ],
+      "policies": {
+       "spawnedHarvest": "never"
+      }
+     },
+     {
+      "id": "explode",
+      "label": "Turtlellinis around, set off the grown ones",
+      "layout": {
+       "code": "M0yuKa_Rg4NEGNBLdIRCKokBAA"
+      },
+      "exits": [
+       {
+        "when": [
+         {
+          "kind": "cycles",
+          "n": 40
+         }
+        ],
+        "to": "grow"
+       }
+      ],
+      "policies": {
+       "spawnedHarvest": "never"
+      }
+     },
+     {
+      "id": "replant",
+      "label": "Replant the 16, set them off",
+      "layout": {
+       "code": "K9cxTK6p0YODJBjQS0qEQiqJAQA"
+      },
+      "exits": [
+       {
+        "when": [
+         {
+          "kind": "cycles",
+          "n": 40
+         }
+        ],
+        "to": "grow"
+       }
+      ],
+      "policies": {
+       "spawnedHarvest": "never"
+      }
+     }
+    ],
+    "loop": true,
+    "startIndex": 0
+   },
+   "script": {
+    "source": "// Shellfruit loop. Step 1 grows 16 Blastberries and is left by its own exit.\n// Steps 2 and 3 are left by this script, once the primed Blastberries have gone off.\nlet picked = 0;\n\nfunction onSession() {\n  const step = plot.step.id;\n  if (step !== \"explode\" && step !== \"replant\") return;\n  const primed = plot.all(\"blastberry\").filter((p) => p.primed);\n  if (!primed.length) return;                 // placed this session: they prime on the next tick\n  for (const b of primed) {\n    if (step === \"explode\") b.harvest();      // a grown one: harvesting it sets it off and keeps its drops\n    else b.break();                           // a replanted one: breaking it sets it off\n    // Pick up each Shellfruit before the next blast, which would destroy it.\n    for (const s of plot.all(\"shellfruit\")) if (s.harvest()) picked++;\n  }\n  metric(\"shellfruit picked\", picked);\n  plot.next();\n}\n",
+    "enabled": true
+   }
+  },
+  {
+   "id": 2,
+   "flow": {
+    "steps": [
+     {
+      "id": "grow",
+      "label": "Grow 16 Blastberries",
+      "layout": {
+       "code": "K9TJqCmv0YODpKTEJDDWS3JMdARjvUQYAIpBoV5SYiJQFZBAEkNWB9OLMA8A"
+      },
+      "exits": [
+       {
+        "when": [
+         {
+          "kind": "fullyGrown",
+          "mutationId": "blastberry",
+          "count": 16
+         }
+        ],
+        "to": "explode"
+       }
+      ],
+      "policies": {
+       "spawnedHarvest": "never"
+      }
+     },
+     {
+      "id": "explode",
+      "label": "Turtlellinis around, set off the grown ones",
+      "layout": {
+       "code": "M0yuKa_Rg4NEGNBLdIRCKokBAA"
+      },
+      "exits": [
+       {
+        "when": [
+         {
+          "kind": "cycles",
+          "n": 40
+         }
+        ],
+        "to": "grow"
+       }
+      ],
+      "policies": {
+       "spawnedHarvest": "never"
+      }
+     },
+     {
+      "id": "replant",
+      "label": "Replant the 16, set them off",
+      "layout": {
+       "code": "K9cxTK6p0YODJBjQS0qEQiqJAQA"
+      },
+      "exits": [
+       {
+        "when": [
+         {
+          "kind": "cycles",
+          "n": 40
+         }
+        ],
+        "to": "grow"
+       }
+      ],
+      "policies": {
+       "spawnedHarvest": "never"
+      }
+     }
+    ],
+    "loop": true,
+    "startIndex": 0
+   },
+   "script": {
+    "source": "// Shellfruit loop. Step 1 grows 16 Blastberries and is left by its own exit.\n// Steps 2 and 3 are left by this script, once the primed Blastberries have gone off.\nlet picked = 0;\n\nfunction onSession() {\n  const step = plot.step.id;\n  if (step !== \"explode\" && step !== \"replant\") return;\n  const primed = plot.all(\"blastberry\").filter((p) => p.primed);\n  if (!primed.length) return;                 // placed this session: they prime on the next tick\n  for (const b of primed) {\n    if (step === \"explode\") b.harvest();      // a grown one: harvesting it sets it off and keeps its drops\n    else b.break();                           // a replanted one: breaking it sets it off\n    // Pick up each Shellfruit before the next blast, which would destroy it.\n    for (const s of plot.all(\"shellfruit\")) if (s.harvest()) picked++;\n  }\n  metric(\"shellfruit picked\", picked);\n  plot.next();\n}\n",
+    "enabled": true
+   }
+  },
+  {
+   "id": 3,
+   "flow": {
+    "steps": [
+     {
+      "id": "grow",
+      "label": "Grow 16 Blastberries",
+      "layout": {
+       "code": "K9TJqCmv0YODpKTEJDDWS3JMdARjvUQYAIpBoV5SYiJQFZBAEkNWB9OLMA8A"
+      },
+      "exits": [
+       {
+        "when": [
+         {
+          "kind": "fullyGrown",
+          "mutationId": "blastberry",
+          "count": 16
+         }
+        ],
+        "to": "explode"
+       }
+      ],
+      "policies": {
+       "spawnedHarvest": "never"
+      }
+     },
+     {
+      "id": "explode",
+      "label": "Turtlellinis around, set off the grown ones",
+      "layout": {
+       "code": "M0yuKa_Rg4NEGNBLdIRCKokBAA"
+      },
+      "exits": [
+       {
+        "when": [
+         {
+          "kind": "cycles",
+          "n": 40
+         }
+        ],
+        "to": "grow"
+       }
+      ],
+      "policies": {
+       "spawnedHarvest": "never"
+      }
+     },
+     {
+      "id": "replant",
+      "label": "Replant the 16, set them off",
+      "layout": {
+       "code": "K9cxTK6p0YODJBjQS0qEQiqJAQA"
+      },
+      "exits": [
+       {
+        "when": [
+         {
+          "kind": "cycles",
+          "n": 40
+         }
+        ],
+        "to": "grow"
+       }
+      ],
+      "policies": {
+       "spawnedHarvest": "never"
+      }
+     }
+    ],
+    "loop": true,
+    "startIndex": 0
+   },
+   "script": {
+    "source": "// Shellfruit loop. Step 1 grows 16 Blastberries and is left by its own exit.\n// Steps 2 and 3 are left by this script, once the primed Blastberries have gone off.\nlet picked = 0;\n\nfunction onSession() {\n  const step = plot.step.id;\n  if (step !== \"explode\" && step !== \"replant\") return;\n  const primed = plot.all(\"blastberry\").filter((p) => p.primed);\n  if (!primed.length) return;                 // placed this session: they prime on the next tick\n  for (const b of primed) {\n    if (step === \"explode\") b.harvest();      // a grown one: harvesting it sets it off and keeps its drops\n    else b.break();                           // a replanted one: breaking it sets it off\n    // Pick up each Shellfruit before the next blast, which would destroy it.\n    for (const s of plot.all(\"shellfruit\")) if (s.harvest()) picked++;\n  }\n  metric(\"shellfruit picked\", picked);\n  plot.next();\n}\n",
+    "enabled": true
+   }
+  }
+ ]
+}

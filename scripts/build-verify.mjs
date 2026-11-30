@@ -7,37 +7,18 @@
 // Usage: pnpm build:verify            (then pnpm sync:verify to copy it into ../SkyShards-API)
 
 import { build } from "esbuild";
-import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { engineVersion as computeEngineVersion } from "./engine-version.mjs";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const entry = resolve(repoRoot, "src/leaderboard/verify-entry.ts");
 const outDir = resolve(repoRoot, "dist-verify");
 const outFile = resolve(outDir, "verify.mjs");
 
-// First pass: discover the inputs (metafile) so the version hashes exactly what is bundled.
-const probe = await build({
-  entryPoints: [entry],
-  bundle: true,
-  platform: "node",
-  format: "esm",
-  target: "node20",
-  write: false,
-  metafile: true,
-  logLevel: "silent",
-  define: { __ENGINE_VERSION__: '"probe"' },
-});
-const inputs = Object.keys(probe.metafile.inputs).sort();
-const hash = createHash("sha256");
-for (const file of inputs) {
-  hash.update(file);
-  hash.update("\0");
-  hash.update(readFileSync(resolve(repoRoot, file)));
-  hash.update("\0");
-}
-const engineVersion = hash.digest("hex").slice(0, 16);
+// The version hashes exactly what is bundled (scripts/engine-version.mjs, shared with build-agent.mjs).
+const { version: engineVersion, inputs } = await computeEngineVersion(repoRoot);
 
 const result = await build({
   entryPoints: [entry],

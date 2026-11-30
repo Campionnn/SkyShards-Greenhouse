@@ -3,3 +3,9 @@
 
 /greenhouse/ground/*
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+# The agent CLI (scripts/build-agent.mjs): fetched by scripts, never shown as a page.
+/agent/*
+  Cache-Control: public, max-age=300
+  Access-Control-Allow-Origin: *
+  X-Robots-Tag: noindex

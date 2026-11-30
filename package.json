@@ -6,7 +6,7 @@
   "homepage": "https://skyshards.com",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && node scripts/build-agent.mjs && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
     "predeploy": "pnpm run build",
@@ -19,6 +19,7 @@
     "test:watch": "vitest",
     "sync:data": "node scripts/sync-data.mjs",
     "build:verify": "node scripts/build-verify.mjs",
+    "build:agent": "node scripts/build-agent.mjs",
     "sync:verify": "node scripts/sync-verify.mjs",
     "build:share": "node scripts/build-share-render.mjs",
     "sync:share": "node scripts/sync-share-render.mjs"

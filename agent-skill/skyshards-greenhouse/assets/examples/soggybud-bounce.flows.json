@@ -1,0 +1,69 @@
+{
+  "kind": "skyshards-greenhouse-flows",
+  "version": 1,
+  "plots": [
+    {
+      "flow": {
+        "steps": [
+          {
+            "label": "Grow Gloomgourds",
+            "id": "gourds",
+            "layout": { "code": "M9YxqcmucQSCRMckIJkEoRwTwSRQEEKA6CSIEoiEoyNMTyJMayKyVBKGLAA" },
+            "exits": [{ "when": [{ "item": "gloomgourd", "kind": "inventoryAtLeast", "qty": 40 }], "to": "soggy" }]
+          },
+          {
+            "label": "Soggybuds",
+            "id": "soggy",
+            "layout": { "code": "RYtRCgAgCEMvFEHQBXaUzc-u0OGbCKaMPcfcg-PctS8ZIKwJoJgR6AnKgZc_ck_ZS0J9E7KpjpKaHg" },
+            "exits": [{ "when": [{ "item": "gloomgourd", "kind": "inventoryBelow", "qty": 22 }], "to": "gourds" }]
+          }
+        ],
+        "loop": true,
+        "startIndex": 0
+      },
+      "id": 1
+    },
+    {
+      "flow": {
+        "steps": [
+          {
+            "label": "Grow Gloomgourds",
+            "id": "gourds",
+            "layout": { "code": "M9YxqcmucQSCRMckIJkEoRwTwSRQEEKA6CSIEoiEoyNMTyJMayKyVBKGLAA" },
+            "exits": [{ "when": [{ "item": "gloomgourd", "kind": "inventoryAtLeast", "qty": 40 }], "to": "soggy" }]
+          },
+          {
+            "label": "Soggybuds",
+            "id": "soggy",
+            "layout": { "code": "RYtRCgAgCEMvFEHQBXaUzc-u0OGbCKaMPcfcg-PctS8ZIKwJoJgR6AnKgZc_ck_ZS0J9E7KpjpKaHg" },
+            "exits": [{ "when": [{ "item": "gloomgourd", "kind": "inventoryBelow", "qty": 22 }], "to": "gourds" }]
+          }
+        ],
+        "loop": true,
+        "startIndex": 0
+      },
+      "id": 2
+    },
+    {
+      "flow": {
+        "steps": [
+          {
+            "label": "Grow Gloomgourds",
+            "id": "gourds",
+            "layout": { "code": "M9YxqcmucQSCRMckIJkEoRwTwSRQEEKA6CSIEoiEoyNMTyJMayKyVBKGLAA" },
+            "exits": [{ "when": [{ "item": "gloomgourd", "kind": "inventoryAtLeast", "qty": 40 }], "to": "soggy" }]
+          },
+          {
+            "label": "Soggybuds",
+            "id": "soggy",
+            "layout": { "code": "RYtRCgAgCEMvFEHQBXaUzc-u0OGbCKaMPcfcg-PctS8ZIKwJoJgR6AnKgZc_ck_ZS0J9E7KpjpKaHg" },
+            "exits": [{ "when": [{ "item": "gloomgourd", "kind": "inventoryBelow", "qty": 22 }], "to": "gourds" }]
+          }
+        ],
+        "loop": true,
+        "startIndex": 0
+      },
+      "id": 3
+    }
+  ]
+}

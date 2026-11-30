@@ -13,6 +13,9 @@ dist-ssr
 # Built leaderboard verifier (pnpm build:verify); the copy in ../SkyShards-API/tools/verify is committed there
 dist-verify
 dist-share
+# The agent CLI bundle and the skill zip (pnpm build:agent, also part of pnpm build); served at /agent/
+/public/agent/
+/agent-skill/*/scripts/greenhouse.mjs
 *.local
 
 # Editor directories and files
