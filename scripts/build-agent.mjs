@@ -25,7 +25,7 @@ import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "n
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { deflateRawSync } from "node:zlib";
-import { engineVersion, hashInputs } from "./engine-version.mjs";
+import { engineVersion, hashInputs, PUBLISHED_ENGINE_FILE } from "./engine-version.mjs";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const entry = resolve(repoRoot, "src/agent/entry.ts");
@@ -48,7 +48,15 @@ const common = {
 // The app's modules read these at import time; the CLI is never a dev build.
 const env = { "import.meta.env.DEV": "false", "import.meta.env.PROD": "true", "import.meta.env.MODE": '"production"' };
 
-const leaderboard = await engineVersion(repoRoot);
+// The leaderboard engine this tool carries. When its source is the one last synced to the server
+// (same content, whatever the line endings of this checkout), that is the server's ENGINE_VERSION;
+// otherwise this checkout's own hash, and "doctor" will rightly say the engines differ.
+const local = await engineVersion(repoRoot);
+const published = JSON.parse(readFileSync(resolve(repoRoot, PUBLISHED_ENGINE_FILE), "utf8"));
+const leaderboard = { version: local.contentHash === published.contentHash ? published.version : local.version };
+if (local.contentHash !== published.contentHash) {
+  console.warn(`build-agent: the engine source differs from the one last synced to the server (${published.version}); the tool says engine ${local.version}.`);
+}
 
 // First pass: discover the inputs so the version hashes exactly what is bundled.
 const probe = await build({

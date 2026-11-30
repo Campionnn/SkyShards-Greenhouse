@@ -3,9 +3,10 @@
 //
 // Usage: pnpm build:verify && pnpm sync:verify
 
-import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { engineVersion, PUBLISHED_ENGINE_FILE } from "./engine-version.mjs";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const source = resolve(repoRoot, "dist-verify/verify.mjs");
@@ -26,3 +27,13 @@ copyFileSync(source, target);
 if (existsSync(versionFile)) copyFileSync(versionFile, resolve(targetDir, "ENGINE_VERSION"));
 const version = existsSync(versionFile) ? readFileSync(versionFile, "utf8").trim() : "?";
 console.log(`sync-verify: -> ${target} (engine ${version})`);
+
+// Record the engine the server now runs, with its line-ending-free hash, for builds elsewhere
+// (scripts/build-agent.mjs on the site's build server). Commit this file with the sync.
+const current = await engineVersion(repoRoot);
+if (current.version !== version) {
+  console.error(`sync-verify: the source now hashes to ${current.version}, not the synced ${version}: rebuild with \`pnpm build:verify\` and sync again.`);
+  process.exit(1);
+}
+writeFileSync(resolve(repoRoot, PUBLISHED_ENGINE_FILE), `${JSON.stringify({ version, contentHash: current.contentHash }, null, 2)}\n`);
+console.log(`sync-verify: wrote ${PUBLISHED_ENGINE_FILE}; commit it with the engine change.`);
