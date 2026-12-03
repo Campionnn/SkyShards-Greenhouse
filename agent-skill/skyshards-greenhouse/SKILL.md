@@ -166,7 +166,7 @@ when it ran out.
    options for both (decide once whether placed inputs are replaced before they decay, `--policy
    placedUpkeep=replaceBeforeDecay`, and use it for every variant; when the player has not said, leave it out, which
    is the site's default, and name it in the answer). It runs the same 20 seeds for each and gives a
-   verdict of better, worse or tie, with the change in effort per login. Keep a change only when it is "better"; on a
+   verdict of better, worse or tie, with the change in effort per day. Keep a change only when it is "better"; on a
    tie, add seeds (`--seeds thorough`) or leave it. Read the `notes` first: a flow that goes round its steps only a
    few times in the run (`roundTrips` under 10) can get the opposite verdict from a longer run, so raise `--cycles`
    as the note suggests before you trust it. A note that a plot "seems to have stopped going round its steps" is
@@ -273,7 +273,7 @@ figure is 2.6M; Aloe + Jellybean at 57M uses about 7 Duskbloom and 3 PlantBoy a 
    what they tell you they own, `{ "items": { "duskbloom": 300, "shadevine": 120 } }`, for `--owned` and
    `--stock owned`. The list takes `--every` only: choose candidates at the nearest frequency, then measure with the
    player's real schedule.
-4. Recommend from the comparison, with each flow's effort per login. `missedPerDay` in a row means that flow runs
+4. Recommend from the comparison, with each flow's effort per day. `missedPerDay` in a row means that flow runs
    short of something the player does not own enough of, and a note that it was short "almost from the start" means
    the player cannot start it with what they own: its figure is not what they would earn. On Normal, `gh run <flow>
    --profile normal ...` gives the money needed to start as `money.cash.neededToStart`.

@@ -5,6 +5,7 @@ import { RARE_CROP_ITEMS } from "../simulator/economy/rareCrops";
 import { formatCoins, nameOf } from "../components/simulator/format";
 import type { AuthUser, CurvePoint, FlowAuthor, FlowCell, FlowListEntry, Spread, SpreadInfo, Timestamp } from "./api";
 import { buyPrice, scaleResult, sellPrice, slack, valueResult, yieldStatsDiffer, type Quotes, type YieldStats } from "./pricing";
+import { effortPerDay } from "./effort";
 import { sowdustPerDay as sowdustOf, xpPerDay as xpOf } from "./gains";
 import { COINS_METRIC, DEFAULT_COLLECTION_CROP, RANK_BY_LABEL, readMetric, type RankBy, type RankMetric } from "./metric";
 import { CANT_START_CELLS, cellResult, spreadRatio, type PrepInfo, type RunResult, type StarvedCells } from "./result";
@@ -246,9 +247,12 @@ export interface FlowRow {
   suppliesPerDay: Record<ItemId, number>;
   /** Mutations harvested per day (count of mutation items produced). */
   mutationsPerDay: number | null;
+  /** Weighted effort per simulated day (effort.ts `effortPerDay`): what the meter, the effort sort and `perEffort` use. */
+  effortPerDay: number | null;
+  /** Effort per login, average and heaviest (shown in the tooltips). */
   effortAvg: number | null;
   effortPeak: number | null;
-  /** The ranked value (`value`: coins per day for coins) per unit of effort per login. */
+  /** The ranked value per day (`value`: coins per day for coins) per unit of effort per day: the value per point of work. */
   perEffort: number | null;
   /** Target mutations, most earning first. */
   earning: { id: ItemId; coinsPerDay: number | null }[];
@@ -423,12 +427,15 @@ export function flowRow(data: GameData, entry: FlowListEntry, s: ViewSettings, e
     new: Number.isFinite(created) && s.now - created >= 0 && s.now - created < NEW_FOR_MS,
   };
   const effort = entry.effort ?? entry.cell?.effort ?? null;
+  // Per day needs the cell's logins and days; the entry's `effort` is the same numbers.
+  const perDay = entry.cell && isRecord(entry.cell.effort) ? effortPerDay(entry.cell) : null;
   const metric = s.metric ?? COINS_METRIC;
   const curve = rowCurve(data, entry, s);
   const derivedSlack = slackFrom(curve, every);
   const base = {
     entry,
     suppliesPerDay: suppliesOf(entry.cell),
+    effortPerDay: perDay,
     effortAvg: effort ? effort.avg : null,
     effortPeak: effort ? effort.peak : null,
     uptime: entry.cell ? entry.cell.uptime : null,
@@ -507,7 +514,7 @@ export function flowRow(data: GameData, entry: FlowListEntry, s: ViewSettings, e
     buildCost: v.buildCost,
     split: revenueSplit(data, result, s.board, quotes, pricing),
     mutationsPerDay: mutationsPerDay(data, result),
-    perEffort: effort && effort.avg > 0 && value !== null ? value / effort.avg : null,
+    perEffort: perDay !== null && perDay > 0 && value !== null ? value / perDay : null,
     scaled,
     unpriced: v.unpriced,
   };
@@ -753,7 +760,7 @@ export function sortRows(rows: readonly FlowRow[], key: SortKey): FlowRow[] {
     case "perEffort":
       return out.sort(byKey((r) => r.perEffort, true));
     case "effort":
-      return out.sort(byKey((r) => (r.value === null ? null : r.effortAvg), false));
+      return out.sort(byKey((r) => (r.value === null ? null : r.effortPerDay), false));
     case "forgiving":
       return out.sort(byKey((r) => r.slack, true));
     case "liked":
@@ -1244,8 +1251,8 @@ export interface FrequencyPoint {
   every: number;
   /** The ranked value per day: coins by default, else the metric's number (`rowCurve`, `profitByEvery` with a metric). */
   profitPerDay: number | null;
-  /** Average effort per login at this frequency, when known (shown in the chart's tooltip). */
-  effortAvg?: number | null;
+  /** Weighted effort per day at this frequency, when known (shown in the chart's tooltip). */
+  effortPerDay?: number | null;
   /** Monte Carlo tests only (leaderboard/montecarlo.ts): the average and the 90% range over `n` seeds. */
   mean?: number;
   lo?: number;
@@ -1264,7 +1271,7 @@ export function profitByEvery(data: GameData, cells: readonly FlowCell[], kind: 
     return {
       every,
       profitPerDay: metricOf(result, metric, coins),
-      effortAvg: result.effort?.sessions ? result.effort.avg : null,
+      effortPerDay: isRecord(cell.median.effort) ? effortPerDay(cell.median) : null,
     };
   });
 }
@@ -1396,12 +1403,6 @@ export function tradedItems(results: readonly (RunResult | null | undefined)[]):
     for (const rec of [r.produced, r.bought, r.built]) for (const id of Object.keys(rec ?? {})) ids.add(id);
   }
   return [...ids];
-}
-
-/** "45 / 290". */
-export function effortText(avg: number | null, peak: number | null): string {
-  if (avg === null || peak === null) return "—";
-  return `${Math.round(avg)} / ${Math.round(peak)}`;
 }
 
 export function percent(r: number | null): string {

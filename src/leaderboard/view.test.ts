@@ -223,7 +223,8 @@ describe("leaderboard view: badges and labels", () => {
     expect(row.split!.mutations).toBe(0); // ironman: mutation items have no NPC price
     expect(row.split!.rare).toBeGreaterThan(0);
     expect(row.mutationsPerDay).toBe(4);
-    expect(row.perEffort).toBeCloseTo(row.profitPerDay! / 45);
+    // Per point of work: coins per day / effort per day (45 per login, 2000 logins in 140 days).
+    expect(row.perEffort).toBeCloseTo(row.profitPerDay! / ((45 * 2000) / 140));
   });
 
   it("money by source and the earning targets order", () => {
@@ -255,6 +256,22 @@ describe("leaderboard view: badges and labels", () => {
     expect(sortRows(rows, "newest")[0].entry.id).toBe("b");
     expect(sortRows(rows, "effort").find((r) => r.entry.id === "a")!.rank).toBe(1);
     expect(maxProfit(rows)).toBe(rows[0].profitPerDay);
+  });
+
+  it("effort is per day: per login × logins a day, so logging in less often is less work, not more", () => {
+    // Every cycle: 2000 logins in 140 days at 30 each; every 4: 500 logins at 80 each (more per login, less a day).
+    const often = entry("often", "Often", result({ wheat: 9000 }, { effort: { sessions: 2000, avg: 30, peak: 200, byKind: {} } }));
+    const rarely = entry("rarely", "Rarely", result({ wheat: 9000 }, { effort: { sessions: 500, avg: 80, peak: 400, byKind: {} } }));
+    const rows = rankEntries(data, [often, rarely], ironman);
+    const by = (id: string) => rows.find((r) => r.entry.id === id)!;
+    expect(by("often").effortPerDay).toBeCloseTo((30 * 2000) / 140, 9);
+    expect(by("rarely").effortPerDay).toBeCloseTo((80 * 500) / 140, 9);
+    expect(by("often").effortAvg).toBe(30);
+    expect(sortRows(rows, "effort").map((r) => r.entry.id)).toEqual(["rarely", "often"]);
+    // Value per point of work: the value per day / the effort per day.
+    expect(by("rarely").perEffort).toBeCloseTo(by("rarely").value! / by("rarely").effortPerDay!, 9);
+    // Unknown without a cell.
+    expect(rankEntries(data, [entry("x", "Pending", null)], ironman)[0].effortPerDay).toBeNull();
   });
 
   it("sorts by likes (all time and 30 days); local counts override the list", () => {
@@ -301,6 +318,8 @@ describe("leaderboard view: detail page", () => {
     expect(s).toBeCloseTo(0.95, 5); // only j = 2 in (1, 2]
     expect(slackFrom(points, 12)).toBeNull();
     expect(profitByEvery(data, cells, "ironman", "high", { quotes: {}, pricing: DEFAULT_BAZAAR_PRICING, viewerStats: null, useMyStats: false }).every((p) => p.profitPerDay === null)).toBe(true);
+    // The chart's tooltip effort is per day (the cell's 2000 logins at 45 in 140 days).
+    expect(points[0].effortPerDay).toBeCloseTo((45 * 2000) / 140, 9);
   });
 
   it("old cells' payback fields are ignored: every cell is ranked and counts for Forgiving", () => {
@@ -810,7 +829,7 @@ describe("leaderboard view: rank metrics (coins, collection, Sowdust, Farming XP
     ]);
     expect(carrots[0].collectionPerDay).toBe(4000);
     // Per effort follows the metric.
-    expect(carrots[0].perEffort).toBeCloseTo(4000 / 45);
+    expect(carrots[0].perEffort).toBeCloseTo(4000 / ((45 * 2000) / 140));
     expect(rankEntries(data, entries, { ...ironman, metric: xp })[0].entry.id).toBe("dusty");
   });
 

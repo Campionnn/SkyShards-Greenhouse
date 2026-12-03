@@ -2,6 +2,7 @@ import React, { useLayoutEffect, useRef, useState } from "react";
 import type { FrequencyPoint } from "../../leaderboard/view";
 import { formatCoins } from "../simulator/format";
 import { cn } from "../ui/cn";
+import { effortLevel, effortNumber } from "./flowsDisplay";
 
 const fmtHours = (h: number) => (h < 1 ? `${Math.round(h * 60)}m` : h < 10 ? `${h.toFixed(1).replace(/\.0$/, "")}h` : `${Math.round(h)}h`);
 
@@ -258,7 +259,11 @@ export const FrequencyChart: React.FC<{
                     {focus.n} seed{focus.n === 1 ? "" : "s"}
                   </span>
                 )}
-                {focus.effortAvg != null && <span className="block tabular-nums text-fg-muted">Effort {Math.round(focus.effortAvg)} / login</span>}
+                {focus.effortPerDay != null && (
+                  <span className="block tabular-nums text-fg-muted">
+                    Effort {effortNumber(focus.effortPerDay)} a day · <span className={effortLevel(focus.effortPerDay).tone}>{effortLevel(focus.effortPerDay).label}</span>
+                  </span>
+                )}
               </>
             )}
             {onSelect && focus.every !== selected && <span className="mt-1 block border-t border-line pt-1 text-fg-meta">Click to switch to every {focus.every}</span>}

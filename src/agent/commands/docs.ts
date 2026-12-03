@@ -491,7 +491,8 @@ function effortTopic(): unknown {
     rules: [
       `Everything a step change does (breaking the old layout, placing the new one, the harvests right after) counts at ${STEP_CHANGE_EFFORT_SCALE} of its usual weight.`,
       "A plant put down and broken again in the same online cycle counts for neither.",
-      "Per online cycle the weighted total is that session's effort; the average over online cycles and the largest one (peak) are what is usually reported.",
+      "Per online cycle the weighted total is that session's effort; the average over online cycles (per login) and the largest one (peak) are reported too.",
+      "The headline is effort per day: the weighted total of every login divided by the days simulated (per login × logins a day). The site's effort levels are per day: Relaxed under 100, Light 100-200, Moderate 200-400, Busy 400-800, Intense 800+.",
     ],
   };
 }

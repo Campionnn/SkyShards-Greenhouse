@@ -1,7 +1,10 @@
 import React from "react";
 import type { SimulationView } from "../../../hooks/useSimulation";
+import { summaryEffort } from "../../../leaderboard/effort";
 import { COINS_METRIC, type RankMetric } from "../../../leaderboard/metric";
-import { uptimeRatio } from "../../../simulator";
+import { uptimeRatio, type RunSummary } from "../../../simulator";
+import { EffortBars } from "../../flows/FlowVisuals";
+import { effortLevel, effortNumber, effortTitle } from "../../flows/flowsDisplay";
 import { cn } from "../../ui/cn";
 import { formatFocus, focusUnit } from "../focusMetricUi";
 import { formatCoins, formatDuration, formatPercent, nameOf, spotFailureText } from "../format";
@@ -47,6 +50,32 @@ const Kpi: React.FC<{ label: React.ReactNode; hero?: boolean; children: React.Re
     <span className={cn("mt-1.5 whitespace-nowrap font-semibold tabular-nums text-fg", hero ? "text-hero" : "text-title")}>{children}</span>
   </div>
 );
+
+/** Effort per day (the leaderboard's number and level), with per login and the heaviest login in the title. */
+const EffortKpi: React.FC<{ summary: RunSummary | null }> = ({ summary }) => {
+  const e = summary ? summaryEffort(summary) : null;
+  const level = effortLevel(e ? e.perDay : null);
+  return (
+    <Kpi
+      label="Effort"
+      className="pb-2 @max-[900px]:hidden"
+      testId="kpi-effort"
+      title={e ? `${effortTitle(e.perDay, e.perLogin.avg, e.perLogin.peak)}: ${level.label} on the leaderboard's scale` : "Effort: no logins yet"}
+    >
+      {e ? (
+        <span className="inline-flex items-baseline gap-1">
+          {effortNumber(e.perDay)}
+          <span className="text-secondary font-medium text-fg-meta">/day</span>
+          <span className="ml-1 self-center">
+            <EffortBars bars={level.bars} bar={level.bar} />
+          </span>
+        </span>
+      ) : (
+        <span className="text-body font-medium text-fg-meta">no logins yet</span>
+      )}
+    </Kpi>
+  );
+};
 
 export const KpiStrip: React.FC<KpiStripProps> = ({ view, plotCount, priceSummary, focus = COINS_METRIC, onFocusChange, collectionCrop }) => {
   const { summary, profit, priced } = kpiValues(view, priceSummary);
@@ -99,6 +128,7 @@ export const KpiStrip: React.FC<KpiStripProps> = ({ view, plotCount, priceSummar
           </>
         )}
       </Kpi>
+      <EffortKpi summary={summary} />
       {/* Narrow bars hide the line visually but keep it in the accessibility tree, so the polite
           live region still announces run progress. */}
       <p className="ml-auto min-w-0 max-w-[560px] truncate pb-0.5 text-right text-secondary text-fg-meta @max-[1360px]:sr-only" title={status} aria-live="polite">
@@ -113,6 +143,7 @@ export const KpiStrip: React.FC<KpiStripProps> = ({ view, plotCount, priceSummar
 export const KpiCompactDetail: React.FC<KpiStripProps> = ({ view, plotCount, priceSummary }) => {
   const { summary, profit } = kpiValues(view, priceSummary);
   const status = statusText(view, plotCount);
+  const effort = summary ? summaryEffort(summary) : null;
   return (
     <div className="flex min-w-0 items-baseline gap-x-3 px-3 pb-2 text-secondary text-fg-meta md:hidden">
       <span className="shrink-0 whitespace-nowrap">
@@ -121,6 +152,12 @@ export const KpiCompactDetail: React.FC<KpiStripProps> = ({ view, plotCount, pri
       <span className="shrink-0 whitespace-nowrap tabular-nums">
         {(summary?.cyclesRun ?? 0).toLocaleString("en-US")} cycles · {formatDuration(summary?.elapsedSeconds ?? 0)}
       </span>
+      {/* Wide phones only (the Overview tab's Effort card has it everywhere). */}
+      {effort && (
+        <span className="hidden shrink-0 whitespace-nowrap tabular-nums min-[480px]:inline" title={effortTitle(effort.perDay, effort.perLogin.avg, effort.perLogin.peak)}>
+          <b className="font-semibold text-fg-body">{effortNumber(effort.perDay)}</b> effort/day
+        </span>
+      )}
       {/* The live region for run progress on phones (the desktop strip's is display: none here). */}
       <span className="min-w-0 truncate" title={status} aria-live="polite">
         {view.error && view.status !== "error" ? <span className="text-problem">{view.error}</span> : status}

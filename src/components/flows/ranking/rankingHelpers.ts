@@ -15,8 +15,8 @@ export const ROW_COLS =
 
 export const SORT_HINT: Record<SortKey, string> = {
   profit: "Coins per day at your stats and prices.",
-  perEffort: "Coins per day for each point of work per login: the best return on your time.",
-  effort: "The fewest actions per login first.",
+  perEffort: "Coins for each point of work (coins per day ÷ effort per day): the best return on your time.",
+  effort: "The least work per day first.",
   forgiving: "How much profit survives logging in late.",
   liked: "The most likes from players, all time.",
   liked30d: "The most likes given in the last 30 days.",
@@ -36,7 +36,7 @@ export function sortHint(k: SortKey, metric: RankMetric): string {
   if (metric.by === "coins") return SORT_HINT[k];
   const unit = metricUnit(metric);
   if (k === "profit") return `${unit} at your stats.`;
-  if (k === "perEffort") return `${unit} for each point of work per login.`;
+  if (k === "perEffort") return `${metricName(metric)} for each point of work (${unit} ÷ effort per day).`;
   if (k === "forgiving") return `How much of the ${metricName(metric)} per day survives logging in late.`;
   return SORT_HINT[k];
 }

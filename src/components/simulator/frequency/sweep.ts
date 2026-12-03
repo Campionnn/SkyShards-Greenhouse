@@ -1,5 +1,6 @@
 import type { Engine } from "../../../simulator/engine";
 import { effortPerSession, type ActivitySchedule, type RunSummary, type Scenario } from "../../../simulator";
+import { summaryEffortPerDay } from "../../../leaderboard/effort";
 import { EVERY } from "../../../leaderboard/tiers";
 import { mcPoints, type McPoint } from "../../../leaderboard/montecarlo";
 import type { RankMetric } from "../../../leaderboard/metric";
@@ -136,6 +137,7 @@ export function sweepPoints(runs: readonly SweepRun[], price: (s: RunSummary) =>
       every: r.every,
       value: r.ok && r.summary ? price(r.summary) : null,
       effort: r.ok && r.summary && (r.summary.effort?.sessions ?? 0) > 0 ? effortPerSession(r.summary.effort) : null,
+      effortPerDay: r.ok && r.summary ? summaryEffortPerDay(r.summary) : null,
     })),
     grid
   );

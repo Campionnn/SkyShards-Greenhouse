@@ -1,6 +1,7 @@
 import React from "react";
 import { SlidersHorizontal, UserRound } from "lucide-react";
 import type { FlowViewer } from "../../../hooks/useFlowViewer";
+import { effortPerDay } from "../../../leaderboard/effort";
 import type { CellKind } from "../../../leaderboard/rules";
 import { formatCompact, TIER_LABEL } from "../../../leaderboard/view";
 import { ARMOR_SET_LABEL } from "../../../simulator";
@@ -13,6 +14,7 @@ import { KitButton, Pill } from "../../ui/kit";
 import { surface } from "../../ui/surface";
 import { BoardNumbers } from "../FlowDetailSections";
 import { EffortMeter } from "../FlowVisuals";
+import { effortNumber, effortTitle } from "../flowsDisplay";
 import { FrequencyPicker } from "../stats/FrequencyPicker";
 import { isDefaultStats, statsSummary } from "../stats/statsSummary";
 import type { DetailModel } from "./detailModel";
@@ -105,6 +107,7 @@ export const SummaryStrip: React.FC<{
   const sel = m.numbers.find((n) => n.kind === m.kind);
   const selSub = sel ? numberSub(sel, m.numbers) : null;
   const effort = m.shown?.result.effort;
+  const effortDay = m.shown && effort ? effortPerDay(m.shown.result) : null;
   const need = needSummary(m.needLines);
   const upkeep = upkeepSummary(m.upkeep);
   const days = m.rampDays;
@@ -135,10 +138,10 @@ export const SummaryStrip: React.FC<{
           </>
         )}
         <Fact
-          label="Effort per login"
-          value={effort ? Math.round(effort.avg) : "—"}
-          sub={effort ? <EffortMeter avg={effort.avg} peak={effort.peak} /> : undefined}
-          title={effort ? `Effort per login: ${Math.round(effort.avg)} on average, ${Math.round(effort.peak)} at the heaviest` : undefined}
+          label="Effort per day"
+          value={effortDay !== null ? effortNumber(effortDay) : "—"}
+          sub={effortDay !== null ? <EffortMeter perDay={effortDay} noTitle /> : undefined}
+          title={effortDay !== null ? effortTitle(effortDay, effort?.avg, effort?.peak) : undefined}
         />
         <Fact
           label={

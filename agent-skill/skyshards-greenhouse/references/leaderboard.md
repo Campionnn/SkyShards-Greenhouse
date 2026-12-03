@@ -46,7 +46,7 @@ ranking lists it apart. It is still accepted, not rejected.
   most seeds slow is scored at the late rate.
 - **Result per frequency:** the median seed by value.
 - **Ranking metrics:** coins per day, Sowdust, Farming XP, or the collection of one crop (`--by`). The rankings also
-  show effort per login and "Forgiving".
+  show effort per day and "Forgiving".
 
 ## What the server keeps and replaces
 
@@ -171,7 +171,8 @@ there before recommending it.
   reject the flow as inconsistent. **`wouldPass`** sums this up.
 - **`uptimePercent`**: share of target-cell time holding a mutation. A from-nothing uptime of a few percent next to
   100% with the items means the flow sits idle without its items (the Shellfruit loop: 2.7% against 100%).
-- **`effortPerLogin`**: weighted player actions per login.
+- **`effortPerDay`**: weighted player actions a day, over every login (the site's effort number); **`effortPerLogin`**:
+  the same per login.
 - **From nothing:** `startingItems` lists what the builder had to make and `builderDays` how long it took (it grows at
   higher frequencies: 6.4 days at every 1 and 10.6 at every 12 for the Jellybean flow). The notes say when the
   builder can't make the items within the run, or when the flow **stops from nothing** once its starting items run
@@ -227,8 +228,9 @@ every option. Fields that need explaining:
 - **`startingItems`**: for the from-nothing board, what the builder makes first and how long that takes ("made in ~35
   days"). At lower stats it takes longer, and no command gives a from-nothing figure at the player's own stats; say so.
 - **`upkeep`**: what the flow uses up per day and never grows.
-- **`effortPerLogin`**: average weighted actions per login. The site shows it as Relaxed (under 25), Light (under 50),
-  Moderate (under 100), Busy (under 150) or Intense.
+- **`effortPerDay`**: weighted actions a day, over every login. The site shows it as Relaxed (under 100), Light (under
+  200), Moderate (under 400), Busy (under 800) or Intense, and `--sort effort` / `--sort perEffort` use it.
+  **`effortPerLogin`**: the average per login.
 - **`forgivingPercent`**: how much of the value is kept when the player logs in up to twice as rarely as planned.
   Over 100 means logging in later earns more.
 - **`flags`**: "estimated" (this stat tier is not verified yet, so the max-tier result stands in), "stale" (scored by

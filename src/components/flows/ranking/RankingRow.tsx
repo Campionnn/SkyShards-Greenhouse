@@ -11,7 +11,7 @@ import { SlowingBadge, StallChip, StartingItemsLine } from "../FlowChips";
 import { Avatar, Badge, LikeButton } from "../FlowControls";
 import { EffortMeter, LayoutBoxes, LayoutThumb, MutationChip, Sparkline, SplitBar, SplitLegend } from "../FlowVisuals";
 import { FrequencyChart } from "../FrequencyChart";
-import { effortLevel, SPLIT_STYLE } from "../flowsDisplay";
+import { effortLevel, effortNumber, SPLIT_STYLE } from "../flowsDisplay";
 import { InfoHint } from "../../ui/InfoHint";
 import { KitTooltip } from "../../ui/Hint";
 import { excerptOf, flowHref, FORGIVING_HINT, forgivingText, metricChartProps, peekLayouts, shapeText, simHref, startShort, supplyText, thumbOf, upkeepShort, ROW_COLS, type RankingLinkState } from "./rankingHelpers";
@@ -204,11 +204,17 @@ const ProfitTipBody: React.FC<{ row: FlowRow; top: number; board: Board; kit: bo
   );
 };
 
-const effortTipLabel = (row: FlowRow) => (row.effortAvg === null ? "Effort unknown" : `Effort: ${effortLevel(row.effortAvg).label}`);
+const effortTipLabel = (row: FlowRow) => (row.effortPerDay === null ? "Effort unknown" : `Effort: ${effortLevel(row.effortPerDay).label}`);
 const effortTipHint = (row: FlowRow) =>
-  row.effortAvg === null
+  row.effortPerDay === null
     ? "Not verified at this frequency yet."
-    : `How much work the layout takes per login: ${Math.round(row.effortAvg)} on average, ${Math.round(row.effortPeak ?? 0)} at the heaviest. Lower is less hands-on.`;
+    : `How much work the layout takes a day at this login frequency: ${effortNumber(row.effortPerDay)}${row.effortAvg !== null ? ` (${effortNumber(row.effortAvg)} per login, ${effortNumber(row.effortPeak ?? 0)} at the heaviest login)` : ""}. Lower is less hands-on.`;
+
+/** "356 a day · 26 per login, 290 at the heaviest" for the row peek. */
+const effortPeekText = (row: FlowRow) =>
+  row.effortPerDay === null
+    ? "unknown"
+    : `${effortNumber(row.effortPerDay)} a day${row.effortAvg !== null ? ` · ${effortNumber(row.effortAvg)} per login, ${effortNumber(row.effortPeak ?? 0)} at the heaviest` : ""}`;
 
 const RowLikeButton: React.FC<{ row: FlowRow; like: RowLike; sort: SortKey }> = ({ row, like, sort }) => {
   const { entry } = row;
@@ -375,10 +381,8 @@ export const RowPeek: React.FC<{
             <dd className={cn("tabular-nums", label === "Coins" ? "font-semibold text-coin" : "text-fg-body")}>{text}</dd>
           </React.Fragment>
         ))}
-        <dt className="text-fg-meta">Effort per login</dt>
-        <dd className="tabular-nums text-fg-body">
-          {row.effortAvg === null ? "unknown" : `${Math.round(row.effortAvg)} average · ${Math.round(row.effortPeak ?? 0)} at the heaviest`}
-        </dd>
+        <dt className="text-fg-meta">Effort</dt>
+        <dd className="tabular-nums text-fg-body">{effortPeekText(row)}</dd>
         {row.stall && (
           <>
             <dt className="text-fg-meta">Stall</dt>
@@ -475,11 +479,12 @@ export const FlowRowItem: React.FC<RowProps> = ({ row, top, metric = COINS_METRI
         <KitTooltip label={effortTipLabel(row)} hint={effortTipHint(row)} side="top" className="relative z-10 min-w-0">
           <span className="flex min-w-0 cursor-default flex-col items-start gap-0.5" data-testid="row-effort">
             <span className="@min-[60rem]:hidden">
-              <EffortMeter avg={row.effortAvg} peak={row.effortPeak} compact noTitle />
+              <EffortMeter perDay={row.effortPerDay} compact noTitle />
             </span>
             <span className="hidden @min-[60rem]:inline">
-              <EffortMeter avg={row.effortAvg} peak={row.effortPeak} noTitle />
+              <EffortMeter perDay={row.effortPerDay} noTitle />
             </span>
+            {row.effortPerDay !== null && <span className="hidden text-meta tabular-nums text-fg-meta @min-[60rem]:inline">{effortNumber(row.effortPerDay)}/day</span>}
           </span>
         </KitTooltip>
         <div className="flex min-w-0 items-center gap-1.5">
@@ -545,7 +550,7 @@ export const PhoneRowItem: React.FC<RowProps> = ({ row, top, metric = COINS_METR
               </span>
             </span>
           )}
-          <EffortMeter avg={row.effortAvg} peak={row.effortPeak} compact />
+          <EffortMeter perDay={row.effortPerDay} perLogin={row.effortAvg} peak={row.effortPeak} compact />
         </div>
         <div className="relative z-10 flex items-center">
           <OpenSimIcon row={row} board={board} kit={kit} className="size-11" />

@@ -6,6 +6,7 @@
  */
 import { identifierUses } from "../../simulator/script/check";
 import type { FlowDetail } from "../../leaderboard/api";
+import { effortPerDay } from "../../leaderboard/effort";
 import type { RankMetric } from "../../leaderboard/metric";
 import { valueResult, type YieldStats } from "../../leaderboard/pricing";
 import type { RunResult } from "../../leaderboard/result";
@@ -252,6 +253,8 @@ function kindReport(kind: CellKind, s: LocalKindSummary, info: { seedOf: (i: num
   out.wouldPass = s.failed.length === 0 && s.done === s.total && (!judged || (s.ratio !== null && s.ratio <= OUTLIER_RATIO));
   if (cell) {
     out.uptimePercent = dp(cell.uptime * 100, 1);
+    const perDay = cell.effort ? effortPerDay(cell) : null;
+    if (perDay !== null) out.effortPerDay = dp(perDay, 1);
     if (cell.effort?.sessions) out.effortPerLogin = dp(cell.effort.avg, 1);
     if (cell.slowing) notes.push("Production falls off at the end of the run, so the server scores this at its last-20% rate.");
     const stall = stallInfo(cell.starved);
@@ -616,6 +619,7 @@ function rowOut(r: FlowRow, metric: RankMetric, withLink: boolean): Record<strin
   out.plots = e.plots;
   const targets = r.earning.map((t) => t.id).slice(0, 3);
   if (targets.length) out.targets = r.earning.length > 3 ? [...targets, `+${r.earning.length - 3} more`] : targets;
+  if (r.effortPerDay !== null) out.effortPerDay = dp(r.effortPerDay, 1);
   if (r.effortAvg !== null) out.effortPerLogin = dp(r.effortAvg, 1);
   if (r.slack !== null) out.forgivingPercent = Math.round(r.slack * 100);
   // Normal board: what buying the first layouts costs, so a budget question can be answered from the list.
@@ -672,7 +676,7 @@ const list: Command = {
   groups: ["prices", "metric"],
   notes: [
     "perDay is the ranked number per simulated day under --by (coins by default). Ironman is valued at NPC prices (mutation items 0); normal at live Bazaar prices, after the buy and sell sides and tax you choose.",
-    "From nothing (the default ironman view) the site's builder first makes the starting items; with --kit the run starts owning them. effortPerLogin is the average work per login; forgivingPercent is how much of the value is kept when you log in up to twice as rarely.",
+    "From nothing (the default ironman view) the site's builder first makes the starting items; with --kit the run starts owning them. effortPerDay is the weighted work a day over every login, what the site's effort level and --sort effort / perEffort use (Relaxed under 100, Light 100-200, Moderate 200-400, Busy 400-800, Intense 800+); effortPerLogin is the average work per login; forgivingPercent is how much of the value is kept when you log in up to twice as rarely.",
     "Rows the page sets apart (starting items can't be made, stops from nothing, stockpile only, none of the --crop) are listed under setApart with the reason.",
     "--stats: yield stats (fortune, Plant Yield, Evergreen, Overbloom, armor, Farming Wisdom) scale the stored counts directly, an estimate as on the page. The stats that change the simulation itself (growth speed, Flora, Bioanalysis, Mining Fortune, Mutation Serendipity) pick the nearest stat tier instead, and a tier is a fixed set of stats that can be far from the player's (\"yourStats\" shows where). So a list with --stats is for choosing candidates: its numbers and order can be wrong by tens of percent. Measure the candidates before quoting one: \"leaderboard get ID --save f.json\", then \"compare a=f.json b=g.json --stats FILE --stock owned --every N\".",
     "--owned compares each flow's starting items (the most of each item it needs at once) with the \"items\" of the stats file. Owning them means the flow can start today; whether it keeps running is the from-nothing listing and \"upkeep\".",

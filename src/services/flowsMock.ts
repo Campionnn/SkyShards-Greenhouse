@@ -306,8 +306,9 @@ function resultFor(s: Spec, kind: CellKind, tier: TierId, every: number, noise =
   const everyF = Math.max(0.1, 1 - s.falloff * (every - 1));
   const f = tierF * everyF * noise * k.factor;
   const scale = (m: Record<string, number>, n: number) => Object.fromEntries(Object.entries(m).filter(([, v]) => v * n > 0).map(([i, v]) => [i, v * n]));
-  const sessions = Math.round(2000 / every);
   const end = Math.ceil(s.cycles * 1.25);
+  // One login every `every` cycles over the whole run (the per-day effort reads logins / days).
+  const sessions = Math.floor(end / every);
   const days = (end * 1.75) / 24 / tierF;
   const produced = scale(s.produced, f);
   const normal = kind === "normal";

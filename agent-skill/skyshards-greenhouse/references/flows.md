@@ -289,10 +289,12 @@ Economics in detail are in [economics.md](economics.md).
 ## Effort
 
 Effort is the work the player does, and it is a cost to report next to coins: a flow that earns 10% more for twice the
-effort is often not what the player wants. `run` prints `effort.perLogin` (the average per online cycle),
-`effort.peakLogin` and `effort.actionsPerLogin` by kind; `compare` prints `effortPerLogin` for each variant and its
-difference. The site labels the average per login **Relaxed** under 25, **Light** under 50, **Moderate** under 100,
-**Busy** under 150 and **Intense** from 150. Step changes make peaks: a rebuild is many placements in one login (131 in
+effort is often not what the player wants. `run` prints `effort.perDay` (the work of every login in a day: the site's
+effort number), `effort.perLogin` (the average per online cycle), `effort.peakLogin` and `effort.actionsPerLogin` by
+kind; `compare` prints `effortPerDay` and `effortPerLogin` for each variant and their differences. The site labels the
+work per day **Relaxed** under 100, **Light** under 200, **Moderate** under 400, **Busy** under 800 and **Intense** from
+800. Per login grows when the player logs in less often while per day usually falls, so quote per day when comparing
+frequencies. Step changes make peaks: a rebuild is many placements in one login (131 in
 the worked example), even when the average is low. When a player asks to cut one kind of work, compare that kind in
 `actionsPerLogin`, not the total.
 

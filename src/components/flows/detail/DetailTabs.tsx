@@ -1,6 +1,8 @@
 import React from "react";
 import { Pencil } from "lucide-react";
 import type { FlowDetail } from "../../../leaderboard/api";
+import { effortPerDay, loginsPerDay } from "../../../leaderboard/effort";
+import type { RunResult } from "../../../leaderboard/result";
 import type { FlowViewer } from "../../../hooks/useFlowViewer";
 import { builderText, percent, prepText, ratioText, TIER_LABEL } from "../../../leaderboard/view";
 import { cycleHours } from "../../../leaderboard/tiers";
@@ -14,7 +16,7 @@ import { Bone, KitButton, KitLabel, Pill, TabPanel, Tabs } from "../../ui/kit";
 import { EmptyCells, FlowWalkthrough, ItemBreakdown, SeedTable, SourceBreakdown, WhatYouNeed } from "../FlowDetailSections";
 import { FlowMarkdown } from "../FlowMarkdown";
 import { MutationChip, SplitBar, SplitLegend } from "../FlowVisuals";
-import { EFFORT_LABEL, effortRows } from "../flowsDisplay";
+import { EFFORT_LABEL, effortNumber, effortRows } from "../flowsDisplay";
 import { FrequencyChart } from "../FrequencyChart";
 import { simHref } from "../ranking/rankingHelpers";
 import { StatsTestPanel } from "./StatsTestPanel";
@@ -39,10 +41,11 @@ const H2: React.FC<{ children: React.ReactNode; hint?: React.ReactNode; meta?: R
 const FORGIVING_HINT =
   "How much of your profit you keep when you come back later than planned. It compares the points in the shaded Forgiving range (your frequency up to twice it) with yours, counting the slightly-late ones the most. 100% means being late costs nothing; a low % means the flow falls apart if you miss a login. n/a at 12 cycles (nothing slower was simulated) or with no profit.";
 
-/** Work per login by action (F83), weighted by the engine's effort weights. */
+/** Work per day by action (F83), weighted by the engine's effort weights. */
 const EffortList: React.FC<{ m: DetailModel }> = ({ m }) => {
   const effort = m.shown?.result.effort;
-  const rows = effort ? effortRows(effort).map((r) => ({ ...r, weight: EFFORT_WEIGHTS[r.k as EffortKind] ?? 1 })) : [];
+  const perDay = m.shown && effort ? loginsPerDay(m.shown.result) : null;
+  const rows = effort && perDay !== null ? effortRows(effort, perDay).map((r) => ({ ...r, weight: EFFORT_WEIGHTS[r.k as EffortKind] ?? 1 })) : [];
   if (!rows.length) return <p className="text-secondary text-fg-meta">{effort ? "No actions recorded." : "Not verified at this frequency yet."}</p>;
   const total = rows.reduce((s, r) => s + r.w, 0);
   return (
@@ -57,11 +60,18 @@ const EffortList: React.FC<{ m: DetailModel }> = ({ m }) => {
           <span className="h-1.5 overflow-hidden rounded-full bg-surface-hover">
             <span className="block h-full origin-left rounded-full bg-fg-meta/60" style={{ transform: `scaleX(${total > 0 ? r.w / total : 0})` }} />
           </span>
-          <span className="w-24 whitespace-nowrap text-right tabular-nums text-fg-muted">{formatRate(r.n)} / login</span>
+          <span className="w-24 whitespace-nowrap text-right tabular-nums text-fg-muted">{formatRate(r.n)} / day</span>
         </li>
       ))}
     </ul>
   );
+};
+
+/** "356 a day · 26 per login · heaviest login 290" (the per-login parts once there was a login). */
+const effortMeta = (r: RunResult): string => {
+  const day = effortPerDay(r);
+  if (day === null) return "no logins";
+  return `${effortNumber(day)} a day · ${effortNumber(r.effort.avg)} per login · heaviest login ${effortNumber(r.effort.peak)}`;
 };
 
 /** The builder line (F59): how the starting items are made from nothing, and why it stops. */
@@ -179,9 +189,9 @@ const ProofPanel: React.FC<{ detail: FlowDetail; m: DetailModel; viewer: FlowVie
         <Fact label="Seed spread" value={ratioText(m.spread)} suffix={`· ${m.seedCount || (m.tierShown === "max" ? SEEDS_MAX_TIER : SEEDS_OTHER_TIERS)} secret seeds`} title="Best seed / median seed. Lower is more consistent." />
       </div>
       <div className={cn("grid items-start gap-8", !phone && (seeds.length || loading) ? "grid-cols-2" : "grid-cols-1")}>
-        <section className="space-y-2" aria-label="Work per login">
-          <H2 small hint="Weighted by how much work each action is." meta={r ? `avg ${Math.round(r.effort.avg)} · heaviest ${Math.round(r.effort.peak)}` : null}>
-            Work per login
+        <section className="space-y-2" aria-label="Work per day">
+          <H2 small hint="Each action a day, weighted by how much work it is. The heaviest login is the most work done in one login." meta={r ? effortMeta(r) : null}>
+            Work per day
           </H2>
           <EffortList m={m} />
         </section>

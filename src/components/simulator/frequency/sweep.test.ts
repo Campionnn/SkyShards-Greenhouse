@@ -61,11 +61,14 @@ describe("frequency sweep", () => {
     expect(slackFrom(pts, 1)).toBeCloseTo(0.25);
   });
 
-  it("points carry the median effort per login of runs with logins", () => {
+  it("points carry the median effort per login and per day of runs with logins", () => {
     const runs = [1, 2, 3].map((seed) => runSweepCell(engine, base(), 2, seed, 30));
     const want = runs.map((r) => r.summary!.effort!.total / r.summary!.effort!.sessions).sort((a, b) => a - b)[1];
+    const wantDay = runs.map((r) => r.summary!.effort!.total / (r.summary!.elapsedSeconds / 86400)).sort((a, b) => a - b)[1];
     // (three seeds: the median is the middle one)
     expect(sweepPoints(runs).find((p) => p.every === 2)?.effortAvg).toBeCloseTo(want);
+    expect(sweepPoints(runs).find((p) => p.every === 2)?.effortPerDay).toBeCloseTo(wantDay);
+    expect(wantDay).toBeGreaterThan(0);
     expect(sweepPoints(runs).find((p) => p.every === 1)?.profitPerDay).toBeNull();
   });
 

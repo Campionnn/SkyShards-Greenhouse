@@ -799,6 +799,7 @@ function row(point: SweepPoint, batch: Batch, hoursPerCycle: number | null, onli
   }
   const unsustainable = finished.filter((r) => !r.sustainable).length;
   if (unsustainable) out.seedsWithRequirementGaps = unsustainable;
+  if (point.effortPerDay != null) out.effortPerDay = dp(point.effortPerDay, 1);
   if (point.effortAvg != null) out.effortPerLogin = dp(point.effortAvg, 1);
   const trips = finished.map((r) => r.roundTrips).filter((n): n is number => n !== null);
   if (trips.length) out.roundTrips = Math.min(...trips);
@@ -892,7 +893,7 @@ const sweep: Command = {
   notes: [
     `--every here takes a list of frequencies, e.g. --every 1,4,12 (default ${SWEEP_EVERY.join(",")}, the page's grid). Each run replaces the scenario's own online schedule with "online every N cycles". With --every-hours H or --online HOURS instead, the sweep runs that one schedule over the seeds.`,
     "Seeds are the scenario's seed (--seed, else the file's, else 12345) and the ones after it, so a sweep repeats exactly.",
-    "Per frequency: \"median\", \"mean\" and \"range90\" (90% of seeds land inside it) of the measured value per day over the finished seeds; \"uptimePercent\" and \"effortPerLogin\" (weighted player actions per login) are medians. \"seedsShortOfStock\" counts seeds where a placement found the inventory empty (the thing to worry about on ironman), and \"missedPerDay\" how many placements a day went without, per item (median over the seeds): a fraction of one a day is a small gap, not a stall; \"seedsWithRequirementGaps\" counts seeds where a target cell was at some point without the neighbours it needs, which also happens briefly whenever a placed input decays and is re-placed at the next login, so on its own it is not an alarm. \"hoursBetweenLogins\" is N times the average cycle length. \"roundTrips\" appears for a flow that goes round its steps: with fewer than 10 the rate depends on where the run stopped, so raise --cycles. \"seedsStuckOnAStep\" counts seeds where a plot seems to have stopped going round (it has sat on one step three times longer than ever before): the notes name the step and say how to tell a stuck step from a slow one.",
+    "Per frequency: \"median\", \"mean\" and \"range90\" (90% of seeds land inside it) of the measured value per day over the finished seeds; \"uptimePercent\", \"effortPerDay\" (weighted player actions a day, over every login: the site's effort number) and \"effortPerLogin\" (per login) are medians. \"seedsShortOfStock\" counts seeds where a placement found the inventory empty (the thing to worry about on ironman), and \"missedPerDay\" how many placements a day went without, per item (median over the seeds): a fraction of one a day is a small gap, not a stall; \"seedsWithRequirementGaps\" counts seeds where a target cell was at some point without the neighbours it needs, which also happens briefly whenever a placed input decays and is re-placed at the next login, so on its own it is not an alarm. \"hoursBetweenLogins\" is N times the average cycle length. \"roundTrips\" appears for a flow that goes round its steps: with fewer than 10 the rate depends on where the run stopped, so raise --cycles. \"seedsStuckOnAStep\" counts seeds where a plot seems to have stopped going round (it has sat on one step three times longer than ever before): the notes name the step and say how to tell a stuck step from a slow one.",
     "\"summary.lossVsEvery1Percent\" is how much lower each frequency's median is than the every-1 median; a negative number means that frequency did better than every 1 (usually noise from few seeds or a short run, sometimes real: some flows suit a slower rhythm).",
   ],
   async run(ctx, args) {
@@ -1035,7 +1036,7 @@ const compare: Command = {
     "--every here takes one frequency or a list (default: 1): each run replaces the variant's own schedule with \"online every N cycles\". With --every-hours H or --online HOURS instead, every run uses that schedule; --every-hours becomes one whole number of cycles for all the variants (a cycle's length depends a little on what each plants, so \"hoursBetweenLogins\" shows each variant's own hours).",
     "\"roundTrips\" appears for a flow that goes round its steps: how many times it completed the loop. With fewer than 10 the rate depends on where the run stopped and a verdict can come out the wrong way round: raise --cycles (up to 20000). \"seedsStuckOnAStep\" counts seeds where a plot seems to have stopped going round (it has sat on one step three times longer than ever before): the notes name the step and say how to tell a stuck step from a slow one.",
     "\"differences\" compare each variant with the first: \"meanDiff\" and \"meanDiffPercent\" (of the first's mean), and a \"verdict\". \"better\" or \"worse\" means the difference of the means is larger than 1.96 combined standard errors (about 95% sure it is real); \"tie\" means the difference is within what different seeds give by chance, so more seeds (--seeds thorough or deep) or longer runs (--cycles) are needed to tell them apart, or the change makes no real difference. \"borderline\" appears when the difference is within a third of the margin on either side of it: the word could flip with other seeds, so report the size, not the word.",
-    "\"effortPerLoginDiff\" is the change in weighted player actions per login: a change that earns more may cost the player more work.",
+    "\"effortPerDayDiff\" is the change in weighted player actions a day (the site's effort number) and \"effortPerLoginDiff\" the change per login: a change that earns more may cost the player more work.",
     "Normal profile: each variant also has \"cashNeededToStart\" (the deepest the player's balance falls below where it started, counting the first layouts and every input bought before sales catch up: the money they must have) and \"backAboveZeroOnDay\" (the payback time), both medians over the seeds.",
     "Per variant: \"seedsShortOfStock\" counts seeds where a placement found the inventory empty and \"missedPerDay\" how many placements a day went without (the thing to worry about on ironman); \"seedsWithRequirementGaps\" counts seeds where a target cell was at some point without the neighbours it needs, which happens briefly whenever a placed input decays and is re-placed at the next login, so with uptime near 100% it is not an alarm.",
   ],
@@ -1110,6 +1111,10 @@ const compare: Command = {
           out.verdict = diff > margin ? "better" : diff < -margin ? "worse" : "tie";
           // Within a third of the margin on either side of it: another set of seeds could flip the word.
           if (margin > 0 && Math.abs(Math.abs(diff) - margin) < margin / 3) out.borderline = `the difference is ${dp(Math.abs(diff) / margin, 2)} times the margin, so "${String(out.verdict)}" is a close call: more seeds (--seeds thorough or deep) would settle it, and either way the difference is small`;
+        }
+        if (a.effortPerDay != null && b.effortPerDay != null) {
+          out.effortPerDayDiff = dp(b.effortPerDay - a.effortPerDay, 1);
+          if (a.effortPerDay > 0) out.effortPerDayDiffPercent = dp(((b.effortPerDay - a.effortPerDay) / a.effortPerDay) * 100, 1);
         }
         if (a.effortAvg != null && b.effortAvg != null) {
           out.effortPerLoginDiff = dp(b.effortAvg - a.effortAvg, 1);

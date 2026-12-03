@@ -35,6 +35,7 @@ import { BazaarMoneyPanel, BazaarPricePanel } from "./BazaarPanels";
 import { bazaarProfit, priceAge } from "./bazaarFormat";
 import { FrequencyPanel } from "./frequency/FrequencyPanel";
 import { EffortPanel } from "./EffortPanel";
+import { effortLevel, effortNumber } from "../flows/flowsDisplay";
 
 // Server-render every simulator panel against a real simulation, to catch
 // render-time errors (no browser needed).
@@ -419,6 +420,10 @@ describe("simulator panels render", () => {
     expect(sowdust).toMatch(/data-testid="kpi-total"[\s\S]*?Total Sowdust[\s\S]*?>[^<]*\d/);
     expect(sowdust).toContain(formatMetric({ by: "sowdust", crop: "wheat" }, sowdustTotal(s)));
     expect(wheat).toMatch(/data-testid="kpi-total"[\s\S]*?Total Wheat/);
+    // Effort per day beside uptime, whatever the focus (the leaderboard's number and level).
+    const effortDay = s.effort!.total / days;
+    expect(coins).toMatch(new RegExp(`data-testid="kpi-effort"[\\s\\S]*?Effort[\\s\\S]*?${effortNumber(effortDay).replace(/[.,]/g, "\\$&")}[\\s\\S]*?/day`));
+    expect(coins).toContain(`${effortLevel(effortDay).label} on the leaderboard's scale`);
     // Phone header: the focus metric with its unit as the picker.
     const phone = wrap(<KpiCompact view={view} plotCount={2} focus={{ by: "xp", crop: "wheat" }} onFocusChange={() => {}} />).replace(/<!-- -->/g, "");
     expect(phone).toContain("Farming XP/day");
@@ -472,14 +477,18 @@ describe("simulator panels render", () => {
     expect(html).toContain("Uptime of checked targets");
   });
 
-  it("the effort panel shows per-login effort and its breakdown, or waits for the first login", () => {
+  it("the effort panel shows effort per day (and per login) with its breakdown, or waits for the first login", () => {
     const html = wrap(<EffortPanel summary={state.summary} />).replace(/<!-- -->/g, "");
+    const e = state.summary.effort!;
+    const perDay = e.total / (state.summary.elapsedSeconds / 86400);
     expect(html).toContain("Effort");
-    expect(html).toContain("avg per login");
+    expect(html).toContain(`>${effortNumber(perDay)}</div><div class="mt-1.5 text-meta text-fg-meta">a day<`);
+    expect(html).toContain(`>${effortNumber(e.total / e.sessions)}</div><div class="mt-1.5 text-meta text-fg-meta">per login<`);
     expect(html).toContain("heaviest login");
-    expect(html).toContain(`${formatCount(state.summary.effort!.sessions)} logins`);
+    expect(html).toContain(`${formatCount(e.sessions)} logins`);
+    expect(html).toContain(effortLevel(perDay).label);
     expect(html).toContain("Harvests");
-    expect(html).toContain("Effort by action, per login");
+    expect(html).toContain("Effort by action, per day");
     expect(html).not.toMatch(/emerald|amber|orange/); // one slate ramp
     const empty = wrap(<EffortPanel summary={start.state.summary} />);
     expect(empty).toContain("No logins yet");

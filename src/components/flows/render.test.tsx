@@ -213,9 +213,12 @@ describe("leaderboard pages render", () => {
   });
 
   it("ranking rows on Normal: no ironman parts; links keep the board", async () => {
-    const { html, blocked } = await renderRows("normal");
+    const { html, phone, blocked } = await renderRows("normal");
     expect(blocked).toHaveLength(0);
-    expect(html).toContain("Effort per login");
+    // Effort per day: the peek's line, the number under the desktop meter, the phone meter's title.
+    expect(html).toMatch(/Effort<\/dt><dd[^>]*>[\d,.]+ a day · [\d,.]+ per login, [\d,.]+ at the heaviest</);
+    expect(html).toMatch(/data-testid="row-effort"[\s\S]*?>[\d,.]+\/day</);
+    expect(phone).toMatch(/title="Effort: [\d,.]+ a day \([\d,.]+ per login, [\d,.]+ at the heaviest login\)"/);
     expect(html).not.toContain("From nothing");
     expect(html).not.toContain('data-testid="row-upkeep"');
     expect(html).not.toContain('data-testid="starting-items"');
@@ -230,7 +233,8 @@ describe("leaderboard pages render", () => {
     const { ranked } = splitRanked(rankEntries(DATA, list.entries, s, 4));
     const row = ranked[0];
     const html = text(wrap(<RowPeek row={row} top={maxProfit(ranked)} every={4} board="ironman" kit={false} />));
-    for (const sNeed of ['data-testid="row-peek"', "Effort per login", "at the heaviest", "Profit by how often you log in", "Open in simulator", "Details", 'data-testid="peek-pictures"', "of the time"]) expect(html).toContain(sNeed);
+    expect(html).toMatch(/Effort[\s\S]*?[\d,.]+ a day · [\d,.]+ per login, [\d,.]+ at the heaviest/);
+    for (const sNeed of ['data-testid="row-peek"', "at the heaviest", "Profit by how often you log in", "Open in simulator", "Details", 'data-testid="peek-pictures"', "of the time"]) expect(html).toContain(sNeed);
     // Forgiving above 100% reads 100%+, never 107%.
     const over = text(wrap(<ol><FlowRowItem row={{ ...row, slack: 1.07 }} top={1} every={1} board="ironman" index={0} like={{ liked: false, busy: false }} sort="profit" /></ol>));
     expect(over).toContain("100%+");
@@ -407,7 +411,9 @@ describe("leaderboard pages render", () => {
       "The flow",
       "Plot 1",
       "Consistency across seeds",
-      "Work per login",
+      "Work per day",
+      " / day</span>",
+      "Effort per day",
       "Description",
       "Mutations / day",
       "Seed spread",

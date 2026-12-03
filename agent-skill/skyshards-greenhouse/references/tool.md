@@ -350,7 +350,7 @@ Seven notes call for action before any number is quoted:
 (default 1,2,3,4,6,8,12) for `--seeds` seeds each (default 20, as the site's Standard).
 
 - For each frequency it gives `median` (quote this one), `mean`, and `range90` (90% of seeds fall inside it; it
-  shows how much luck matters), `hoursBetweenLogins`, the median `uptimePercent` and `effortPerLogin`,
+  shows how much luck matters), `hoursBetweenLogins`, the median `uptimePercent`, `effortPerDay` and `effortPerLogin`,
   `seedsShortOfStock` (seeds where a placement found the inventory empty: the one to worry about on ironman) and
   `seedsWithRequirementGaps` (seeds with a brief gap as described under `sustainable` above: not an alarm by itself).
 - **`missedPerDay`** sits next to `seedsShortOfStock`: the placements a day, per item, that found no stock (median
@@ -407,7 +407,7 @@ same options. Name the variants with `name=path` so the output is readable. When
   flows file saved with its settings and another is not. The verdict then mixes design and settings: pass the
   setting for every variant, or strip the files with `gh flows make FILE --flows-only`.
   `better` or `worse` means the difference is larger than the noise between seeds, at about 95% confidence.
-  `effortPerLoginDiff` gives the change in work. `variants[].setupDiffersFromFirst` lists what differs, such as
+  `effortPerDayDiff` (and `effortPerLoginDiff`) give the change in work. `variants[].setupDiffersFromFirst` lists what differs, such as
   scripts.
 - Measured: the three-plot Aloe flow with and without a broken Blastberry script, `--profile normal`, 500 cycles:
   `worse`, -31%, margin 1,170,655, with effort per login +18.

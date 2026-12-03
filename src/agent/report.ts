@@ -208,6 +208,7 @@ export function runReport(state: SimulationState, priced: Priced | null, opts: R
   if (e && e.sessions > 0) {
     out.effort = {
       logins: e.sessions,
+      ...(days > 0 ? { perDay: dp(e.total / days, 1) } : {}),
       perLogin: dp(effortPerSession(e), 1),
       peakLogin: dp(e.peak, 1),
       actionsPerLogin: Object.fromEntries(Object.entries(e.counts).filter(([, n]) => (n ?? 0) > 0).map(([k, n]) => [k, dp((n ?? 0) / e.sessions, 2)])),

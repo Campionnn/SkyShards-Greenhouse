@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { FlaskConical, Play, RotateCcw, Square } from "lucide-react";
 import type { FlowDetail } from "../../../leaderboard/api";
+import { effortPerDay } from "../../../leaderboard/effort";
 import { mcPoints, RANGE_LABEL, SEED_PRESETS } from "../../../leaderboard/montecarlo";
 import { valueResult } from "../../../leaderboard/pricing";
 import { parseSubmission, type CellKind } from "../../../leaderboard/rules";
@@ -62,6 +63,7 @@ export const StatsTestPanel: React.FC<{ detail: FlowDetail; viewer: FlowViewer; 
               every: test.jobs[i].every,
               value: o ? (o.ok && o.result ? valueResult(DATA, o.result, board, quotes, viewer.bazaar.pricing).profitPerDay : null) : NaN,
               effort: o?.result?.effort?.sessions ? o.result.effort.avg : null,
+              effortPerDay: o?.result?.effort ? effortPerDay(o.result) : null,
             })).filter((s) => !Number.isNaN(s.value)),
             test.everys,
           )

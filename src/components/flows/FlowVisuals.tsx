@@ -1,17 +1,15 @@
 import React, { useMemo, useState } from "react";
 import { resolveLayout } from "../../simulator/flow/layout";
 import type { StepLayout } from "../../simulator/flow/types";
-import { defaultGameData, EFFORT_WEIGHTS } from "../../simulator";
-import type { EffortKind } from "../../simulator/sim/state";
-import type { EffortResult } from "../../leaderboard/result";
+import { defaultGameData } from "../../simulator";
 import type { RevenueSplit, FrequencyPoint } from "../../leaderboard/view";
 import { getRarityTextColor } from "../../utilities/rarity";
 import { getCropPreviewColor } from "../../data/cropColors";
 import { FarmPicture } from "../guide/FarmPicture";
 import { CropImage } from "../shared";
-import { formatCoins, formatRate, nameOf, rarityOf } from "../simulator/format";
+import { formatCoins, nameOf, rarityOf } from "../simulator/format";
 import { cn } from "../ui/cn";
-import { EFFORT_LABEL, effortLevel, effortRows, SPLIT_STYLE } from "./flowsDisplay";
+import { effortLevel, effortTitle, SPLIT_STYLE } from "./flowsDisplay";
 
 /**
  * Small visual pieces for the leaderboard: the revenue split bar, the frequency sparkline, layout
@@ -240,43 +238,21 @@ export const EffortBars: React.FC<{ bars: number; bar: string }> = ({ bars, bar 
   </span>
 );
 
-/** Effort per login: 5 bars and the level's word, coloured by tier (`effortLevel`). */
-export const EffortMeter: React.FC<{ avg: number | null; peak: number | null; compact?: boolean; /** No native title (a KitTooltip explains it). */ noTitle?: boolean }> = ({ avg, peak, compact = false, noTitle = false }) => {
-  const lvl = effortLevel(avg);
+/** Effort per day: 5 bars and the level's word, coloured by tier (`effortLevel`). */
+export const EffortMeter: React.FC<{
+  perDay: number | null;
+  /** For the title: the average and heaviest login. */
+  perLogin?: number | null;
+  peak?: number | null;
+  compact?: boolean;
+  /** No native title (a KitTooltip explains it). */
+  noTitle?: boolean;
+}> = ({ perDay, perLogin, peak, compact = false, noTitle = false }) => {
+  const lvl = effortLevel(perDay);
   return (
-    <span className="inline-flex items-center gap-1.5" title={noTitle ? undefined : avg === null ? "Effort unknown" : `Effort per login: ${Math.round(avg)} on average, ${Math.round(peak ?? 0)} at the heaviest`}>
+    <span className="inline-flex items-center gap-1.5" title={noTitle ? undefined : effortTitle(perDay, perLogin, peak)}>
       <EffortBars bars={lvl.bars} bar={lvl.bar} />
       {compact ? <span className="sr-only">Effort: {lvl.label}</span> : <span className={cn("text-meta", lvl.tone)}>{lvl.label}</span>}
     </span>
-  );
-};
-
-/**
- * Effort per login, broken down by action: how many of each per login, with a bar for its share of
- * the work (count × the engine's `EFFORT_WEIGHTS`). Used by the leaderboard detail page.
- */
-export const EffortBreakdown: React.FC<{ effort: EffortResult }> = ({ effort }) => {
-  const rows = effortRows(effort);
-  const total = rows.reduce((s, r) => s + r.w, 0);
-  if (!rows.length) return <p className="text-secondary text-fg-meta">No actions recorded.</p>;
-  return (
-    <ul className="space-y-1.5" aria-label="Effort by action">
-      {rows.map((r) => {
-        const share = total > 0 ? r.w / total : 0;
-        return (
-          <li
-            key={r.k}
-            className="grid grid-cols-[minmax(0,9rem)_1fr_auto] items-center gap-3 text-secondary"
-            title={`${EFFORT_LABEL[r.k] ?? r.k}: ${EFFORT_WEIGHTS[r.k as EffortKind] ?? 1} effort each, ${Math.round(share * 100)}% of the work`}
-          >
-            <span className="truncate text-fg-body">{EFFORT_LABEL[r.k] ?? r.k}</span>
-            <span className="h-1.5 overflow-hidden rounded-full bg-line">
-              <span className="block h-full rounded-full bg-fg-meta" style={{ width: `${share * 100}%` }} />
-            </span>
-            <span className="w-24 text-right tabular-nums text-fg-muted">{formatRate(r.n)} / login</span>
-          </li>
-        );
-      })}
-    </ul>
   );
 };

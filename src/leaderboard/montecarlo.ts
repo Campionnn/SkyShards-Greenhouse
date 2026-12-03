@@ -92,6 +92,8 @@ export interface McSample {
   value: number | null;
   /** Effort per login of the run (null without logins). */
   effort?: number | null;
+  /** Effort per simulated day of the run (effort.ts; null without logins). */
+  effortPerDay?: number | null;
 }
 
 /** A frequency's point: the chart's median (`profitPerDay`) plus the whole distribution. */
@@ -99,7 +101,9 @@ export interface McPoint {
   every: number;
   /** The median over the finished seeds (null without one). */
   profitPerDay: number | null;
+  /** Medians over the finished seeds: effort per login and per day (the chart shows per day). */
   effortAvg?: number | null;
+  effortPerDay?: number | null;
   mean?: number;
   lo?: number;
   hi?: number;
@@ -115,11 +119,10 @@ export function mcPoints(samples: readonly McSample[], grid: readonly number[]):
     const at = samples.filter((s) => s.every === every);
     const ok = at.filter((s): s is McSample & { value: number } => s.value !== null && Number.isFinite(s.value));
     const dist = distribution(ok.map((s) => s.value));
-    const efforts = ok.map((s) => s.effort).filter((e): e is number => typeof e === "number" && Number.isFinite(e));
-    const effort = distribution(efforts);
+    const median = (xs: readonly (number | null | undefined)[]) => distribution(xs.filter((e): e is number => typeof e === "number" && Number.isFinite(e)))?.median ?? null;
     const base = { every, runs: at.length, failed: at.length - ok.length, dist };
     if (!dist) return { ...base, profitPerDay: null };
-    return { ...base, profitPerDay: dist.median, mean: dist.mean, lo: dist.lo, hi: dist.hi, n: dist.n, effortAvg: effort ? effort.median : null };
+    return { ...base, profitPerDay: dist.median, mean: dist.mean, lo: dist.lo, hi: dist.hi, n: dist.n, effortAvg: median(ok.map((s) => s.effort)), effortPerDay: median(ok.map((s) => s.effortPerDay)) };
   });
 }
 
