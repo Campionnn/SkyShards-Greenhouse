@@ -56,7 +56,9 @@ and offer to continue where a shell is available.
 `gh help` lists every command, `gh help <command>` gives its options, `gh help scenario` explains the options that
 say what is simulated, and `gh docs` is the built-in reference for file formats, settings and the script language.
 `gh data table` and `gh data show <id>` print every mutation's requirements and numbers, `gh data layouts` the best
-known layout for each, and `gh rank` what each of those layouts earns under the player's set-up. `gh docs` has the
+known layout for each, and `gh rank` what each of those layouts earns under the player's set-up. A mutation id stands
+for its catalog layout wherever a layout goes: `gh run chorus_fruit --plots 3 --every 3 --stock plenty` measures one
+(`gh rank --only chorus_fruit,glasscorn` compares a few). `gh docs` has the
 reference tables (file format, exits, policies, settings, the script language); `gh docs --find WORD` searches them.
 [references/tool.md](references/tool.md) explains how to read what the commands print.
 

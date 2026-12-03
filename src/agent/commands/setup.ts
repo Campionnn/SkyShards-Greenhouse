@@ -9,6 +9,8 @@ import { installSkill, publishedSkill, SKILL_FOLDERS, skillFolderFor, skillRootO
 import { compareVersions, installSolver, installStepsHere, latestSolverRelease, probePythons, PYTHON_NEED, solverStatus } from "../solverEnv";
 
 const PROGRAM = "node greenhouse.mjs";
+/** The command that runs this copy of the tool, with its full path, so a printed next step works from any folder. */
+const prog = (ctx: Ctx): string => (ctx.selfPath ? `node "${ctx.selfPath}"` : PROGRAM);
 const TIMEOUT_MS = 6000;
 export const FLOWS_ENGINE_URL = `${API_URL}/flows?board=ironman&tier=max&every=1`;
 
@@ -94,7 +96,7 @@ const doctor: Command = {
         tool.published = latest;
         tool.upToDate = latest === AGENT_VERSION && (!pub?.version || pub.version === skillVersion);
         if (pub?.version) (tool.skill as Record<string, unknown>).published = pub.version;
-        if (!tool.upToDate) next.push(`${PROGRAM} update   (a newer release of this skill is published${pub?.version ? `: ${pub.version}` : ""}; update replaces ${skillRoot} with it, instructions and tool)`);
+        if (!tool.upToDate) next.push(`${prog(ctx)} update   (a newer release of this skill is published${pub?.version ? `: ${pub.version}` : ""}; update replaces ${skillRoot} with it, instructions and tool)`);
       } else if (index.ok && isRecord(index.body) && typeof index.body.version === "string") {
         const latest = index.body.version;
         tool.published = latest;
@@ -104,7 +106,7 @@ const doctor: Command = {
           if (updated?.version === latest) {
             tool.upToDate = true;
             preferSaved(`The published version (${latest}) is already downloaded.`);
-          } else next.push(`${PROGRAM} update   (a different version of this tool is published: ${latest}${tool.publishedBuilt ? `, built ${String(tool.publishedBuilt).slice(0, 10)}` : ""}; it is saved to ${updatedPath})`);
+          } else next.push(`${prog(ctx)} update   (a different version of this tool is published: ${latest}${tool.publishedBuilt ? `, built ${String(tool.publishedBuilt).slice(0, 10)}` : ""}; it is saved to ${updatedPath})`);
         }
       } else if (index.status === 404) notes.push("The site does not publish this tool yet, so there is no newer version to compare with; this copy is the one to use.");
       else notes.push(`Could not learn the published tool version (${index.error ?? `HTTP ${index.status}`} from ${AGENT_INDEX_URL}).`);
@@ -137,14 +139,15 @@ const doctor: Command = {
       ...(solver.installed && !solver.hasCli ? { note: "This solver release is older than the command-line mode (no solve.py); \"solve\" needs a newer release." } : {}),
     };
     if (!solver.ready) {
-      if (!py!.found) next.push("Install Python 3.13 with the first of python.installSteps that applies to this computer, then open a new terminal.");
-      next.push(`${PROGRAM} solver install${solver.installed && !solver.hasCli ? " --force" : ""}`);
+      if (!py!.found) next.push("Optional, for finding new layouts only (ask the player first): install Python 3.13 with the first of python.installSteps that applies to this computer, then open a new terminal.");
+      // Optional: everything but finding new layouts works without it, and it downloads about 100 MB.
+      next.push(`${prog(ctx)} solver install${solver.installed && !solver.hasCli ? " --force" : ""}   (optional: only needed to find new layouts; ask the player first, it downloads about 100 MB)`);
     }
     if (net && solver.installed && solver.version) {
       const latest = await latestSolverRelease(ctx, TIMEOUT_MS);
       if ("version" in latest) {
         solverOut.latestRelease = latest.version;
-        if (compareVersions(latest.version, solver.version) !== 0) next.push(`${PROGRAM} update   (solver ${solver.version} installed, ${latest.version} published)`);
+        if (compareVersions(latest.version, solver.version) !== 0) next.push(`${prog(ctx)} update   (solver ${solver.version} installed, ${latest.version} published)`);
       }
     }
 
@@ -165,7 +168,7 @@ const doctor: Command = {
         engine = { bundled: LEADERBOARD_ENGINE, server, same: server === LEADERBOARD_ENGINE };
         if (server !== LEADERBOARD_ENGINE) {
           (engine as Record<string, unknown>).meaning = "The leaderboard server runs a different simulator version from the one in this tool, so a run here can give slightly different numbers from the leaderboard's.";
-          if (tool.upToDate === false) (engine as Record<string, unknown>).fix = `${PROGRAM} update (the published tool may carry the server's engine)`;
+          if (tool.upToDate === false) (engine as Record<string, unknown>).fix = `${prog(ctx)} update (the published tool may carry the server's engine)`;
         }
       } else engine = `could not read the server's engine version (${flows.error ?? `HTTP ${flows.status}`})`;
       if (!apiOk) next.push("Check the internet connection (the SkyShards API did not answer); only rankings, stats import and prices need it.");
@@ -218,7 +221,7 @@ const update: Command = {
       const pub = publishedSkill(index);
       const current = latest === AGENT_VERSION && (!pub?.version || pub.version === installed);
       if (current) out.skill = { upToDate: true, folder: skillRoot, version: installed, tool: AGENT_VERSION };
-      else if (check) out.skill = { upToDate: false, folder: skillRoot, installed, published: pub?.version ?? null, action: `run "${PROGRAM} update" to replace the skill folder with it` };
+      else if (check) out.skill = { upToDate: false, folder: skillRoot, installed, published: pub?.version ?? null, action: `run "${prog(ctx)} update" to replace the skill folder with it` };
       else {
         const r = await installSkill(ctx, skillRoot, { index });
         out.skill = {
@@ -238,7 +241,7 @@ const update: Command = {
     } else if (latest === AGENT_VERSION) out.tool = { upToDate: true, version: AGENT_VERSION };
     else if (toolFileVersion(ctx, updatedToolPath(ctx))?.version === latest) {
       out.tool = { upToDate: true, version: latest, file: updatedToolPath(ctx), use: `node "${updatedToolPath(ctx)}"`, note: "The published version is already downloaded. Run every command with that file." };
-    } else if (check) out.tool = { upToDate: false, running: AGENT_VERSION, published: latest, publishedBuilt: index.built ?? null, action: `run "${PROGRAM} update" to download it to ${updatedToolPath(ctx)}` };
+    } else if (check) out.tool = { upToDate: false, running: AGENT_VERSION, published: latest, publishedBuilt: index.built ?? null, action: `run "${prog(ctx)} update" to download it to ${updatedToolPath(ctx)}` };
     else {
       let res: Response;
       try {
@@ -263,16 +266,16 @@ const update: Command = {
 
     // The solver.
     const st = await solverStatus(ctx);
-    if (!st.installed) out.solver = { installed: false, note: `Not installed; "${PROGRAM} solver install" installs the latest release.` };
+    if (!st.installed) out.solver = { installed: false, note: `Not installed; "${prog(ctx)} solver install" installs the latest release.` };
     else {
       const rel = await latestSolverRelease(ctx, 15000);
       if (!("version" in rel)) out.solver = { installed: st.version, latest: null, note: `Could not learn the latest solver release (${rel.error}).` };
       else if (st.version && compareVersions(st.version, rel.version) === 0 && (st.ready || !st.hasCli)) {
         out.solver = { upToDate: true, version: st.version, ...(st.ready ? {} : { note: st.problem }) };
-      } else if (check) out.solver = { upToDate: false, installed: st.version, latest: rel.version, action: `run "${PROGRAM} update"` };
+      } else if (check) out.solver = { upToDate: false, installed: st.version, latest: rel.version, action: `run "${prog(ctx)} update"` };
       else {
         ctx.note(`update: solver ${st.version ?? "?"} -> ${rel.version}`);
-        const r = await installSolver(ctx, { url: rel.zip, force: true, command: `${PROGRAM} update` });
+        const r = await installSolver(ctx, { url: rel.zip, force: true, command: `${prog(ctx)} update` });
         out.solver = { updated: true, from: st.version, to: r.version, python: r.python, ortools: r.ortools };
       }
     }

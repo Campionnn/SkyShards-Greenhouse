@@ -33,7 +33,8 @@ number · Reading a run · Reading a sweep and a compare · Reading rank · Read
 - **Where it keeps things.** The tool's data folder is `~/.skyshards-greenhouse` (on Windows,
   `C:\Users\<name>\.skyshards-greenhouse`). `gh doctor` shows it as `tool.dataFolder`. The folder holds the local
   solver (`skyshards-solver`), and a newer `greenhouse.mjs` when `gh update` is run from a copy outside a skill (run
-  from this skill, `update` replaces the skill folder itself). Simulation commands write nothing there. Three environment variables change these places:
+  from this skill, `update` replaces the skill folder itself). Simulation commands write nothing there. Three
+  environment variables change these places:
 
   | Variable | Effect |
   |---|---|
@@ -92,7 +93,9 @@ examples. Which form to use:
   new code. It also does `--target`, `--swap`, `--rotate`, `--mirror` and `--nudge`. `--swap` refuses to swap kinds of
   different sizes: `plantboy_advance is 2 x 2 and magic_jellybean is 1 x 1`. For many changes, edit a JSON file
   instead.
-- **A known design to start from:** `gh data layouts` prints the catalog's producer for every mutation on one line
+- **A known design to start from:** a mutation id in place of a layout is the catalog's layout of it
+  (`gh run chorus_fruit --plots 3`, `--layout glasscorn`, or `catalog:chorus_fruit` to be explicit). `gh data layouts`
+  prints the catalog's producer for every mutation on one line
   (target spots, what it places besides base crops, its code), and `gh data show <mutation>` ends with the same design
   under `catalogLayout`, with its Designer link. `gh data layouts --save blastberry=bb.flows.json` writes one as a
   one-plot flows file. Blastberry's entry is the two-step batch-harvest flow and Shellfruit's the three-step loop with

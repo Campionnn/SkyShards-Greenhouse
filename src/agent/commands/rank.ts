@@ -175,7 +175,7 @@ const rank: Command = {
       layoutsRun: rows.length,
       seeds: { count: seeds.length, first: seeds[0] },
       cycles,
-      setup: { ...setups[0].describe, steps: undefined, scripts: undefined, online: everys[0] === 0 ? setups[0].describe.online : everys.length === 1 ? (everys[0] === 1 ? "every cycle" : `every ${everys[0]} cycles`) : `each of every ${everys.join(", ")} cycles`, stock: priced || flagList(args, "stock").length ? setups[0].describe.stock : "plenty of every input each layout places" },
+      setup: { ...setups[0].describe, steps: undefined, scripts: undefined, online: everys[0] === 0 ? setups[0].describe.online : everys.length === 1 ? (everys[0] === 1 ? "every cycle" : `every ${everys[0]} cycles`) : `each of every ${everys.join(", ")} cycles`, stock: priced || (flagList(args, "stock").length && !flagList(args, "stock").every((s) => s.trim().toLowerCase() === "plenty")) ? setups[0].describe.stock : "plenty of every input each layout places" },
       ...(priced ? { prices: priced.describe } : {}),
       notes,
     };

@@ -605,9 +605,17 @@ describe("after the seventh round", () => {
     expect(owned.setup.stock).toEqual({ duskbloom: 40 });
     expect(owned.setup.stats).toBe("max (the site's defaults)");
     expect(((await cli(["run", JELLY, "--stats", "bad.json"], ctx)).json as J).hint).toMatch(/"items": \{ "duskbloom": 300/);
-    const id = (await cli(["sweep", "glasscorn"])).json as J;
-    expect(id.error).toBe(`"glasscorn" is a mutation, not a layout.`);
-    expect(id.hint).toMatch(/data layouts --save glasscorn=glasscorn.flows.json/);
+    // A catalog mutation id stands for its catalog layout; one without a catalog layout says what to do.
+    const id = (await cli(["sweep", "glasscorn", "--seeds", "1", "--cycles", "200", "--every", "1"])).json as J;
+    expect(id.error).toBeUndefined();
+    expect(id.frequencies[0].every).toBe(1);
+    const sameAsCode = (await cli(["sweep", CATALOG_LAYOUTS.glasscorn, "--seeds", "1", "--cycles", "200", "--every", "1"])).json as J;
+    expect(id.frequencies[0].median).toBe(sameAsCode.frequencies[0].median);
+    expect(((await cli(["run", "catalog:chorus_fruit", "--plots", "3", "--cycles", "100"])).json as J).plots).toHaveLength(3);
+    // Blastberry's catalog entry is a flows file, not a layout.
+    const none = (await cli(["run", "blastberry"])).json as J;
+    expect(none.error).toBe(`"blastberry" is a mutation, not a layout.`);
+    expect(none.hint).toMatch(/data layouts --save blastberry=blastberry.flows.json/);
     const found = (await cli(["docs", "--find", "buildCostOnce"])).json as J;
     expect(Object.keys(found.inCommandHelp).join(" ")).toMatch(/help run/);
     // The same layout against itself is an exact tie, never borderline.

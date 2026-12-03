@@ -27,6 +27,7 @@ import {
   type ScenarioPlot,
 } from "../simulator";
 import { choiceFlag, CliError, data, dp, flag, flagList, intFlag, isRecord, itemId, nearest, pairs, readInput, usage, type Args, type Ctx, type OptionDoc } from "./core";
+import { CATALOG_LAYOUTS } from "./catalog";
 import { encodeLayout, layoutArg } from "./layout";
 
 export const engine: Engine = createEngine();
@@ -211,6 +212,16 @@ function describeSetup(sc: Scenario, extra: Record<string, unknown>): Record<str
   };
 }
 
+/** A layout argument, where a catalog mutation id ("chorus_fruit", or "catalog:chorus_fruit") stands for the catalog's layout of it ("data layouts"). */
+function layoutOrCatalog(ctx: Ctx, arg: string): ReturnType<typeof layoutArg> {
+  const m = /^(?:catalog:)?([a-z][a-z0-9_ -]*)$/i.exec(arg.trim());
+  if (m && !ctx.exists(ctx.resolve(arg))) {
+    const id = m[1].toLowerCase().replace(/[\s-]+/g, "_");
+    if (CATALOG_LAYOUTS[id]) return layoutArg(ctx, CATALOG_LAYOUTS[id]);
+  }
+  return layoutArg(ctx, arg);
+}
+
 /** The flows file text for the scenario source: the positional file, or one built from --layout. */
 function sourceFile(ctx: Ctx, args: Args, positional: string | undefined): { file: Record<string, unknown>; source: string } {
   const layouts = flagList(args, "layout");
@@ -296,12 +307,12 @@ function sourceFile(ctx: Ctx, args: Args, positional: string | undefined): { fil
       if (flag(args, "plots") !== undefined) throw usage("--plots only applies with a single layout.");
       const plots: ScenarioPlot[] = layouts.map((l, i) => {
         const plot = taken[i];
-        return plot ? { ...plot, id: i + 1 } : { id: i + 1, flow: staticFlow(encodeLayout(layoutArg(ctx, l)), `Plot ${i + 1} layout`) };
+        return plot ? { ...plot, id: i + 1 } : { id: i + 1, flow: staticFlow(encodeLayout(layoutOrCatalog(ctx, l)), `Plot ${i + 1} layout`) };
       });
       return { file: { kind: FLOWS_FILE_KIND, version: 1, plots }, source: `${layouts.length} plots put together (${taken.filter(Boolean).length} from flows files, each with its file's default actions; stats, schedule and stock are not carried)` };
     }
   }
-  const codes = given.map((l) => encodeLayout(layoutArg(ctx, l)));
+  const codes = given.map((l) => encodeLayout(layoutOrCatalog(ctx, l)));
   const copies = given.length === 1 ? intFlag(args, "plots", 1, 1, 3) : given.length;
   if (given.length > 1 && flag(args, "plots") !== undefined) throw usage("--plots only applies with a single layout.");
   const plots: ScenarioPlot[] = Array.from({ length: copies }, (_, i) => ({ id: i + 1, flow: staticFlow(codes[given.length === 1 ? 0 : i], `Plot ${i + 1} layout`) }));

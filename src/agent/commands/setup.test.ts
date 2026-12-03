@@ -46,8 +46,8 @@ describe("doctor", () => {
     expect(out.python.found).toBe(false);
     expect(out.python.installSteps).toEqual(pythonInstallSteps("linux"));
     expect(out.solver).toMatchObject({ installed: false, ready: false });
-    expect(out.next[0]).toMatch(/Install Python 3\.13/);
-    expect(out.next[1]).toBe("node greenhouse.mjs solver install");
+    expect(out.next[0]).toMatch(/Optional, for finding new layouts only \(ask the player first\): install Python 3\.13/);
+    expect(out.next[1]).toMatch(/^node greenhouse\.mjs solver install {3}\(optional: only needed to find new layouts; ask the player first/);
     expect(out.next.some((n: string) => /internet connection/.test(n))).toBe(true);
     expect(out.notes[0]).toMatch(/published tool version/);
   });
@@ -75,7 +75,7 @@ describe("doctor", () => {
     delete files[`${DIR}/solve.py`];
     const out = (await cli("doctor --offline", testCtx({ spawn: solverSpawn, files }))).json as J;
     expect(out.solver.note).toMatch(/older than the command-line mode/);
-    expect(out.next).toContain("node greenhouse.mjs solver install --force");
+    expect(out.next.some((n: string) => n.startsWith("node greenhouse.mjs solver install --force   (optional"))).toBe(true);
   });
 
   it("--offline makes no request", async () => {
