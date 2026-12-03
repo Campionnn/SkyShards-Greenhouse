@@ -11,9 +11,23 @@ import { EXAMPLE_QUESTIONS, INSTALL_PATH, INSTALL_PROMPT, SKILL_ZIP_PATH } from 
 // (docs/design-system/patterns.md "Content pages"): one readable column, no cards around prose. The
 // one action is copying the install prompt; the agent does the rest from /agent/install.md.
 
-/** The text with a line-break opportunity after each "/" of a URL, so a narrow screen wraps it between its parts. */
-const breakable = (text: string): React.ReactNode[] =>
-  text.split(/(?<=\/)/).flatMap((part, i) => (i === 0 ? [part] : [<wbr key={i} />, part]));
+/**
+ * The prompt with its link kept whole: the link is an inline block, so on a wide screen it moves to
+ * its own line instead of breaking; on a phone, where it is wider than the box, it breaks only
+ * between its parts (after "https://" and after each later "/"), never inside "//".
+ */
+function promptText(prompt: string): React.ReactNode {
+  const at = prompt.indexOf("https://");
+  if (at < 0) return prompt;
+  const url = prompt.slice(at);
+  const parts = url.split(/(?<=\/\/)|(?<=[^/]\/)(?!\/)/);
+  return (
+    <>
+      {prompt.slice(0, at)}
+      <span className="inline-block">{parts.flatMap((part, i) => (i === 0 ? [part] : [<wbr key={i} />, part]))}</span>
+    </>
+  );
+}
 
 /** Copy text; true when it reached the clipboard. */
 async function copyText(text: string): Promise<boolean> {
@@ -68,7 +82,7 @@ const PromptBox: React.FC = () => {
   return (
     <div className={cn(surface.well, "mt-3 flex flex-col gap-3 p-3 sm:flex-row sm:items-start")}>
       <p ref={textRef} className="min-w-0 flex-1 font-mono text-body leading-relaxed break-words text-fg select-all">
-        {breakable(INSTALL_PROMPT)}
+        {promptText(INSTALL_PROMPT)}
       </p>
       <KitButton variant="primary" size="md" onClick={copy} className="self-start" aria-describedby="agent-copy-status">
         {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
