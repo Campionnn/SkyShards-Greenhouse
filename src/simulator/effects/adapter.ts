@@ -13,7 +13,7 @@ import type { EffectSimulation } from "../../utilities/effectSimulation";
 import type { EffectId } from "../data/types";
 import { HALT_WATER } from "../config";
 import { GRID_SIZE, TOTAL_CELLS } from "../grid/cells";
-import { isDry } from "../sim/plants";
+import { isDry, isMaturedGlasscorn } from "../sim/plants";
 import type { PlantState, PlotState } from "../sim/state";
 import type { TickScratch } from "../sim/context";
 
@@ -212,6 +212,14 @@ export function effectiveList(raw: Iterable<EffectId>): EffectId[] {
  */
 export function effectiveListShared(raw: Iterable<EffectId>): readonly EffectId[] {
   return effectiveSortedList(raw);
+}
+
+/**
+ * The effects that apply to a plant right now (effective, shared and frozen): what it holds, except a
+ * matured Glasscorn, which keeps the set it locked at maturity whatever its neighbours give it now.
+ */
+export function appliedEffectsShared(p: PlantState): readonly EffectId[] {
+  return isMaturedGlasscorn(p) ? (p.lockedEffects as readonly EffectId[]) : effectiveListShared(p.held);
 }
 
 export function hasEffect(list: readonly EffectId[] | null, effect: EffectId): boolean {

@@ -249,6 +249,20 @@ describe("water loss per cycle until fully grown", () => {
     ]);
   });
 
+  it("a matured Glasscorn drinks on its lap with the effects it locked at stage 7, not what its neighbours give now", () => {
+    const s = blank({ config: FIXED });
+    inject(s, 1, "glasscorn", 4, 4, "spawned", { stage: 6, water: 100 });
+    inject(s, 1, "cactus", 3, 4, "planted", { stage: 8, water: 100 }); // gives improved_water_retain
+    let state = engine.run(s, 1).state;
+    expect(plantAt(state, 1, 4, 4)!.lockedEffects).toContain("improved_water_retain");
+    expect(plantAt(state, 1, 4, 4)!.water).toBe(90); // 20 / 2
+    state.plots[0].plants = state.plots[0].plants.filter((p) => p.kindId !== "cactus");
+    state = engine.run(state, 3).state; // 7 -> 8, the reset to 1, then 1 -> 2
+    const g = plantAt(state, 1, 4, 4)!;
+    expect(g.held).not.toContain("improved_water_retain");
+    expect(g).toMatchObject({ stage: 2, water: 80 }); // still 20 / 2: the retain stays locked in
+  });
+
   it("a dried-out plant loses no more water, and driedOut fires once", () => {
     const s = blank({ config: FIXED });
     inject(s, 1, "wheat", 5, 5, "planted", { water: -90, stage: 1 });

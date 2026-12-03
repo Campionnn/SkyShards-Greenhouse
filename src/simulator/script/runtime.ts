@@ -22,7 +22,7 @@ import { dueTarget, transition } from "../flow/runner";
 import { collectedOf, conditionHolds, stepVisits, type TriggerView } from "../flow/triggers";
 import type { Condition, PolicyOverrides, StepLayout } from "../flow/types";
 import { hourOfDay } from "../growth/clock";
-import { effectiveList, ensureEffects } from "../effects/adapter";
+import { appliedEffectsShared, effectiveList, ensureEffects } from "../effects/adapter";
 import { effectsGivenBy } from "../../utilities/effectSimulation";
 import { derivedSeed, intInclusive, nextFloat, seedRng } from "../rng";
 import { sanityCheck } from "../analysis/sanityCheck";
@@ -36,7 +36,7 @@ import { injectInto, spend } from "../sim/inventory";
 import { canBuy } from "../sim/market";
 import { applyStepLayout, markPickup, removeByPlayer } from "../sim/placement";
 import { autoAloeHarvestStage, runSessionPhase } from "../sim/player";
-import { buildOccupancy, DEAD_PLANT, insertPlant, isDry, isFootprintFree, isFullyGrown, isHarvestable, isRoot, newPlant } from "../sim/plants";
+import { buildOccupancy, DEAD_PLANT, insertPlant, isDry, isFootprintFree, isFullyGrown, isHarvestable, isMaturedGlasscorn, isRoot, newPlant } from "../sim/plants";
 import type { PlantState, PlotState, SimulationState, TickEvent } from "../sim/state";
 import { bump, perPlot } from "../sim/summary";
 import { probeAction } from "../sim/stops";
@@ -868,7 +868,7 @@ export class ScriptRuntime {
       // Soggybud's stage follows its water: give it the water for that stage, or the next tick undoes it.
       if (p.kindId === "soggybud") p.water = Math.max(p.water, p.stage * ctx.config.soggybudWaterPerStage);
       if (p.stage < p.readyStage) {
-        p.lockedEffects = null;
+        if (!isMaturedGlasscorn(p)) p.lockedEffects = null; // a matured Glasscorn keeps its locked effects
         p.fullyGrownAtCycle = null;
       } else {
         ensureEffects(plot, scratch(plot)); // latch the effects it holds now
@@ -1187,7 +1187,8 @@ class PlotHost extends HostObject {
           const scratch = rt.scratchFor(this.id);
           ensureEffects(this.plot, scratch);
           const q = buildOccupancy(this.plot)[r * GRID_SIZE + c];
-          return effectiveList(q ? q.held : scratch.effects!.heldAt(r, c)); // q.held includes forced effects
+          // q.held includes forced effects; a matured Glasscorn has its locked set.
+          return q ? [...appliedEffectsShared(q)] : effectiveList(scratch.effects!.heldAt(r, c));
         });
       case "isEmpty":
         return fn(key, (a, info) => {
@@ -1662,14 +1663,14 @@ class PlantHost extends HostObject {
         return [...p.held];
       case "activeEffects":
         ensureEffects(rt.plotState(this.plotId)!, rt.scratchFor(this.plotId));
-        return effectiveList(p.held);
+        return [...appliedEffectsShared(p)]; // a matured Glasscorn: the set it locked
       case "gives":
         // A dried-out plant gives nothing until watered; Fire is inert.
         return isDry(p) ? [] : effectsGivenBy(p.kindId);
       case "hasEffect":
         return fn(key, (a) => {
           ensureEffects(rt.plotState(this.plotId)!, rt.scratchFor(this.plotId));
-          return effectiveList(p.held).includes(toStr(a[0]));
+          return appliedEffectsShared(p).includes(toStr(a[0]));
         });
       case "lockedEffects":
         return p.lockedEffects ? [...p.lockedEffects] : null;

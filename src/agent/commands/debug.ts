@@ -26,7 +26,7 @@ import {
   type TimedEvent,
 } from "../../simulator";
 import { isActive } from "../../simulator/growth/activity";
-import { isFullyGrown } from "../../simulator/sim/plants";
+import { isFullyGrown, isMaturedGlasscorn } from "../../simulator/sim/plants";
 import { scanCycle, type StopFilter } from "../../simulator/worker/stopFilter";
 import { effectiveEffects, effectsGivenBy, sortEffects } from "../../utilities/effectSimulation";
 import { cellOf, CliError, data, dp, flag, flagList, flagOn, intFlag, itemId, kindId, nearest, sig, sigMap, usage, type Args, type Command, type Ctx } from "../core";
@@ -586,6 +586,7 @@ function statusText(p: PlantState): string {
   if (p.origin === "placed" && p.gate.pickup) return "Placed this session - breaking it before the next tick picks the item back up";
   if (p.origin === "placed") return "Fully grown - an input and buff source; cannot be harvested";
   if (p.lockedEffects && p.stage >= p.readyStage) return "Fully grown - ready to harvest";
+  if (isMaturedGlasscorn(p)) return "Matured - growing back to stage 7 with its locked effects";
   if (p.kindId === "all_in_aloe") return "Growing - harvestable at any stage";
   if (p.kindId === "magic_jellybean" && p.origin === "spawned") return p.stage >= 12 ? "Growing - harvested at 120; drops its stuff if broken now" : "Growing - harvested at 120; drops nothing if broken before 12";
   return "Growing";
@@ -634,6 +635,7 @@ function plantCard(state: SimulationState, plot: PlotState, p: PlantState): Reco
     const cancelled = sortEffects(p.held.filter((e) => !eff.has(e)));
     if (cancelled.length) out.cancelledEffects = cancelled;
     if (p.lockedEffects && growing && p.kindId !== "all_in_aloe" && p.gate.settling === undefined) out.harvestUsesEffects = sortEffects(p.lockedEffects);
+    if (isMaturedGlasscorn(p)) out.matured = "reached stage 7: its effects are locked for good (harvests and water loss use harvestUsesEffects, not effects)";
     out.gives = dry ? "nothing while dried out" : effectsGivenBy(p.kindId);
   }
   const special: Record<string, unknown> = {};

@@ -19,6 +19,7 @@ import {
 import { cycleSeconds } from "../growth/clock";
 import { CONFIG_META, DEFAULT_CONFIG, HALT_WATER } from "../config";
 import type { SimulationState, TimedEvent } from "./state";
+import { isFullyGrown, isMaturedGlasscorn } from "./plants";
 
 // #N labels number the engine test vectors. Rules checked here: placed
 // mutation items go in fully grown, are never harvested and drop nothing;
@@ -343,7 +344,34 @@ describe("growth", () => {
     expect(plantAt(at7, 1, 4, 4)?.lockedEffects).not.toBeNull();
     const reset = eng.run(at7, 2).state;
     expect(plantAt(reset, 1, 4, 4)?.stage).toBe(1);
-    expect(plantAt(reset, 1, 4, 4)?.lockedEffects).toBeNull();
+    expect(plantAt(reset, 1, 4, 4)).toMatchObject({ fullyGrownAtCycle: null });
+    expect(isFullyGrown(plantAt(reset, 1, 4, 4)!)).toBe(false);
+  });
+
+  it("Glasscorn matures at stage 7: the effects it locks then stay through its lap, and neighbours can't buff or debuff it", () => {
+    const s = empty();
+    inject(s, 1, "glasscorn", 4, 4, "spawned", { stage: 6 });
+    inject(s, 1, "nether_wart", 4, 6, "planted"); // improved_harvest_boost
+    const at7 = eng.run(s, 1).state;
+    const locked = plantAt(at7, 1, 4, 4)!.lockedEffects;
+    expect(locked).toContain("improved_harvest_boost");
+    expect(isMaturedGlasscorn(plantAt(at7, 1, 4, 4)!)).toBe(true);
+    // Swap its supplier for a different neighbour: it neither loses the old buff nor gains the new one.
+    at7.plots[0].plants = at7.plots[0].plants.filter((p) => p.kindId !== "nether_wart");
+    inject(at7, 1, "cactus", 3, 4, "planted", {}, eng); // improved_water_retain
+    const reset = eng.run(at7, 2).state;
+    const g = plantAt(reset, 1, 4, 4)!;
+    expect(g).toMatchObject({ stage: 1, fullyGrownAtCycle: null, lockedEffects: locked });
+    expect(g.held).toContain("improved_water_retain");
+    expect(g.held).not.toContain("improved_harvest_boost");
+    // Back at stage 7 it is fully grown (harvestable) again, with the same locked effects.
+    const again = eng.run(reset, 6);
+    const g2 = plantAt(again.state, 1, 4, 4)!;
+    expect(g2.stage).toBe(7);
+    expect(g2.lockedEffects).toEqual(locked);
+    expect(g2.fullyGrownAtCycle).not.toBeNull();
+    expect(isFullyGrown(g2)).toBe(true);
+    expect(ofKind(again.events, "fullyGrown").filter((e) => e.kindId === "glasscorn")).toHaveLength(1);
   });
 });
 

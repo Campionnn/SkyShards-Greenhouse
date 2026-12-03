@@ -1,4 +1,4 @@
-import { effectiveListShared, recomputeEffects, refreshEffects } from "../effects/adapter";
+import { appliedEffectsShared, effectiveListShared, recomputeEffects, refreshEffects } from "../effects/adapter";
 import type { FlowStep } from "../flow/types";
 import { cellIndex, cellKey, footprint, footprintFits, inBounds, ringCells, TOTAL_CELLS } from "../grid/cells";
 import { DECAY_EXTENSION_HOURS, SPAWN_POOL_FLOOR, WATER_LOSS_PER_CYCLE } from "../config";
@@ -19,6 +19,7 @@ import {
   insertPlant,
   isDry,
   isFootprintFree,
+  isMaturedGlasscorn,
   isRoot,
   newPlant,
   removePlant,
@@ -86,9 +87,15 @@ export function tickPlot(plot: PlotState, ctx: CycleCtx, scratch: TickScratch): 
 
 /** Latch effects the first time a plant is fully grown. (Exported for the scripts' `debug.setStage`.) */
 export function latchIfReady(p: PlantState, plot: PlotState, ctx: CycleCtx): void {
-  if (p.lockedEffects !== null || p.isDeadPlant || p.origin === "placed" || p.stage < p.readyStage) return;
-  // A shared frozen list (never changed in place; scripts get copies).
-  p.lockedEffects = effectiveListShared(p.held) as string[];
+  if (p.isDeadPlant || p.origin === "placed" || p.stage < p.readyStage) return;
+  if (p.lockedEffects !== null) {
+    // A matured Glasscorn back at stage 7 after its lap: fully grown again with the effects it locked
+    // the first time (sim/plants.ts `isMaturedGlasscorn`).
+    if (p.fullyGrownAtCycle !== null || !isMaturedGlasscorn(p)) return;
+  } else {
+    // A shared frozen list (never changed in place; scripts get copies).
+    p.lockedEffects = effectiveListShared(p.held) as string[];
+  }
   p.fullyGrownAtCycle = ctx.cycle;
   if (p.kindId === "blastberry") p.gate.primed = true; // a natural Blastberry primes once fully grown
   ctx.emit(plot.id, { kind: "fullyGrown", plantId: p.id, kindId: p.kindId, row: p.row, col: p.col });
@@ -144,10 +151,10 @@ function phaseGrowth(plot: PlotState, ctx: CycleCtx, scratch: TickScratch): void
             p.fullyGrownAtCycle = null;
           } else {
             if (resets) {
+              // It matured at stage 7: the lap keeps its locked effects (no new buffs or debuffs),
+              // it is just not fully grown until stage 7 again. Decay timer is not reset.
               p.stage = 1;
-              p.lockedEffects = null;
               p.fullyGrownAtCycle = null;
-              // Decay timer is not reset.
             } else {
               p.stage += 1;
             }
@@ -239,7 +246,7 @@ function phaseWater(plot: PlotState, ctx: CycleCtx, scratch: TickScratch): void 
   const base = ctx.env.waterLossPerCycle ?? WATER_LOSS_PER_CYCLE;
   for (const p of plot.plants) {
     if (!drinks(p, ctx, scratch)) continue;
-    const loss = base * retainFactor(effectiveListShared(p.held));
+    const loss = base * retainFactor(appliedEffectsShared(p)); // a matured Glasscorn: its locked set
     p.water -= loss;
     if (p.water < 0 && chance(rng, config.negativeWaterSkipChance)) p.skipNextGrowth = true;
     if (!isDry(p)) continue;

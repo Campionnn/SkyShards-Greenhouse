@@ -82,7 +82,7 @@ export {
   type ArmorSet,
 } from "./economy/rareCrops";
 export { UNMODELLED_RULES } from "./growth/gates";
-export { decayDaysOf, isDry, minimumMutationsOf } from "./sim/plants";
+export { decayDaysOf, isDry, isMaturedGlasscorn, minimumMutationsOf } from "./sim/plants";
 export { combinedRemaining, decayStatus, isPooled, minimumMet, wouldDecayWithin } from "./sim/decay";
 export type { DecayStatus, MutatesRemaining } from "./sim/decay";
 export {

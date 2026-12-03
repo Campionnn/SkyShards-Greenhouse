@@ -239,7 +239,7 @@ export const API: ApiSection[] = [
       { name: "decayCycles", signature: "p.decayCycles", description: "Cycles until its decay timer runs out (at today's cycle length), or null if it never decays. p.decaySeconds is the same in seconds." },
       { name: "timesMutated", signature: "p.timesMutated / p.mutatesRemaining", description: "Minimum mutations progress." },
       { name: "effects", signature: "p.effects", description: "Raw effects it receives now, as neighbours give them (latched when fully grown: p.lockedEffects)." },
-      { name: "activeEffects", signature: "p.activeEffects", description: "The effects that count in game: p.effects after immunity strips negatives and improved effects hide their base ones." },
+      { name: "activeEffects", signature: "p.activeEffects", description: "The effects that count in game: p.effects after immunity strips negatives and improved effects hide their base ones. A matured Glasscorn (reached stage 7 once) keeps the set it locked then, whatever its neighbours give it now." },
       { name: "hasEffect", signature: "p.hasEffect(effect)", description: "p.activeEffects includes that effect: p.hasEffect(\"improved_harvest_boost\")." },
       { name: "gives", signature: "p.gives", description: "Effects it gives its neighbours (none while dried out)." },
       { name: "fullyGrownAtCycle", signature: "p.fullyGrownAtCycle", description: "Cycle it became fully grown, or null." },

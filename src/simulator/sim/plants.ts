@@ -226,6 +226,14 @@ export const isDry = (p: PlantState): boolean => !p.isDeadPlant && p.water <= HA
  */
 export const yieldEffectsLocked = (p: PlantState): boolean => p.kindId !== "all_in_aloe";
 
+/**
+ * A natural Glasscorn that has reached stage 7 once has **matured**: the effects it held then are
+ * locked for good (`lockedEffects`, kept through its 8 -> 1 lap reset). Neighbours can no longer buff
+ * or debuff it: harvests, water loss and scripts' active effects all use the locked set.
+ */
+export const isMaturedGlasscorn = (p: PlantState): boolean =>
+  p.kindId === "glasscorn" && p.origin === "spawned" && !p.isDeadPlant && p.lockedEffects !== null;
+
 export const isFullyGrown = (p: PlantState): boolean => !p.isDeadPlant && p.stage >= p.readyStage && p.lockedEffects !== null;
 
 /**

@@ -73,8 +73,8 @@ plot. `gh trace <layout> --cycle 12 --stops all` lists every stop of one cycle i
 2. **Effects:** held effects are recomputed (edge neighbours, then Effect Spread relays).
 3. **Growth:** pick-up rights from the last session end, a Shellfruit formed since the last tick locks its effects, a
    placed Blastberry primes. Each growing plant then gains one stage unless it is dried out, has a pending water skip
-   or is gated. This phase also rolls the All-in Aloe reset, wraps Glasscorn from 8 to 1 and rolls a growing Devourer's
-   own root. Effects lock when a plant reaches full growth.
+   or is gated. This phase also rolls the All-in Aloe reset, wraps Glasscorn from 8 to 1 (keeping the effects it
+   locked when it matured) and rolls a growing Devourer's own root. Effects lock when a plant reaches full growth.
 4. **Soggybud:** Soggybud draws water from its neighbours.
 5. **Water loss:** water loss, skip rolls and drying out (see Water).
 6. **Spawn roll:** every empty cell makes one roll.
@@ -185,8 +185,10 @@ script disables is skipped. Details in [scripts.md](scripts.md).
   holds. An improved effect hides its base version; they don't add.
 - **Locking:** effects lock when a spawned or planted plant reaches full growth. A plant harvests with its locked set,
   so a buff must be present through the tick in which it becomes fully grown. Placed items never lock (they are never
-  harvested). Exceptions: All-in Aloe always uses what it holds at harvest (why the Blastberry tech works); Glasscorn
-  locks at 7 and unlocks when it wraps from 8 to 1; a new Shellfruit locks only at its first tick.
+  harvested). Exceptions: All-in Aloe always uses what it holds at harvest (why the Blastberry tech works); a new
+  Shellfruit locks only at its first tick; a Glasscorn **matures** the first time it reaches stage 7 and keeps that
+  locked set for good, through every wrap from 8 to 1, so neighbours can no longer buff or debuff it (see Special
+  mutations).
 - **Yield multiplier** = 1 + Plant Yield (0.2 at max) + 0.025 × unique crops (0.25 at 10) + 0.3 Improved Harvest Boost
   (or 0.2 Harvest Boost) − 0.2 Harvest Loss. It multiplies the crop bundle together with Farming Fortune × (1 +
   Evergreen). It does not scale mutation items, Ethereal Vine or other rare drops.
@@ -396,19 +398,27 @@ script disables is skipped. Details in [scripts.md](scripts.md).
     Devourers harvested, about 6 inputs per Devourer.
   - **Fix:** no layout prevents it. Don't re-place ring inputs while it grows (policy `onlyReplaceForEmptyTargets`).
 - **Glasscorn:** fully grown at stage 7; harvest at 7 or 8. If it grows past 8 it wraps to 1 (its decay timer is not
-  reset), and it drinks again after the wrap. Its output does not fall steadily as logins get rarer: it depends on
-  whether visits keep landing on stage 7 or 8. Coins a day for 3 stocked plots of the catalog layout at maximum
-  stats (Ironman, 5 seeds, 2026-11-22), by login every N cycles:
+  reset), and it drinks again after the wrap.
+  - **Maturity:** reaching stage 7 the first time matures it: the effects it holds then are locked for good. A wrap
+    keeps them, and from then on its neighbours can neither buff nor debuff it: every later harvest (back at 7 or 8)
+    and its water loss on later laps (Water Retain / Water Drain) use the set it matured with. So buffs must stand
+    through the tick it first reaches 7; adding or moving buff crops after that does nothing for that Glasscorn, and
+    removing them costs nothing. In scripts `p.activeEffects`, `p.hasEffect` and `plot.effectsAt` give a matured
+    Glasscorn's locked set, `p.lockedEffects` the same, while `p.effects` still shows what its neighbours give now.
+    `gh inspect` shows the status "Matured - growing back to stage 7 with its locked effects" and a `matured` line.
+  - **Output by login rhythm:** its output does not fall steadily as logins get rarer: it depends on
+    whether visits keep landing on stage 7 or 8. Coins a day for 3 stocked plots of the catalog layout at maximum
+    stats (Ironman, 5 seeds, 2026-11-22), by login every N cycles:
 
-  | N | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 |
-  |---|---|---|---|---|---|---|---|---|---|---|---|---|
-  | M a day | 70.1 | 65.9 | 59.3 | 4.8 | 43.4 | 41.3 | 22.6 | 0.4 | 11.3 | 24.6 | 18.5 | 9.7 |
+    | N | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 |
+    |---|---|---|---|---|---|---|---|---|---|---|---|---|
+    | M a day | 70.1 | 65.9 | 59.3 | 4.8 | 43.4 | 41.3 | 22.6 | 0.4 | 11.3 | 24.6 | 18.5 | 9.7 |
 
-  So 1 to 3 is the safe range, 4 and 8 are dead, and 5 and 6 are a second good band that only holds on a precise
-  rhythm: a login one cycle early lands on 4. For a player who says "about 8 hours" (between 4 and 5 cycles) that is
-  the whole answer. With other growth stats the cycle is a different length, so measure at theirs. `gh events
-  <glasscorn layout> --stock plenty --policy spawnedHarvest=never --first --text "reached stage 1" --kind advanced`
-  shows the first wraps at cycle 8.
+    So 1 to 3 is the safe range, 4 and 8 are dead, and 5 and 6 are a second good band that only holds on a precise
+    rhythm: a login one cycle early lands on 4. For a player who says "about 8 hours" (between 4 and 5 cycles) that is
+    the whole answer. With other growth stats the cycle is a different length, so measure at theirs. `gh events
+    <glasscorn layout> --stock plenty --policy spawnedHarvest=never --first --text "reached stage 1" --kind advanced`
+    shows the first wraps at cycle 8.
 - **Gates** (the plant stops growing until the chore is done; the "Wake, vacuum, discharge, feed" phase does them each
   session, switched by `gateInteractions` in `gh docs policies`). A gated plant shows a `growthBlocked` event such as
   "Snoozling not growing: asleep"; `gh events <layout> --kind growthBlocked --first` finds the first. With a chore

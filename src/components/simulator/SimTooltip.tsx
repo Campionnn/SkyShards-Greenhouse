@@ -7,6 +7,7 @@ import {
   HALT_WATER,
   isDry,
   isFreePlacedItem,
+  isMaturedGlasscorn,
   jellybeanMultiplier,
   MAX_WATER,
   ROOT_SPREAD_CHANCE,
@@ -154,6 +155,7 @@ function statusOf(p: PlantState, m: MutationDef | undefined): { text: string; to
     return { text: "Placed this session - breaking it before the next tick picks the item back up", tone: "text-slate-300" };
   if (p.origin === "placed") return { text: "Fully grown - an input and buff source; cannot be harvested", tone: "text-slate-300" };
   if (p.lockedEffects && p.stage >= p.readyStage) return { text: "Fully grown - ready to harvest", tone: "text-emerald-300" };
+  if (isMaturedGlasscorn(p)) return { text: "Matured - growing back to stage 7 with its locked effects", tone: "text-slate-300" };
   if (m?.id === "all_in_aloe") return { text: "Growing - harvestable at any stage", tone: "text-slate-300" };
   if (m?.id === "magic_jellybean" && p.origin === "spawned")
     return {
@@ -436,7 +438,8 @@ const PlantDetails: React.FC<{ p: PlantState; m: MutationDef | undefined; cycleS
             )}
             {p.lockedEffects && growing && p.kindId !== "all_in_aloe" && p.gate.settling === undefined && (
               <div className="mt-1 text-[11px] text-slate-500">
-                Yield locked at full growth: {p.lockedEffects.length ? p.lockedEffects.map(getEffectName).join(", ") : "no effects"}
+                {isMaturedGlasscorn(p) ? "Matured, effects locked for good (neighbours can no longer buff or debuff it)" : "Yield locked at full growth"}:{" "}
+                {p.lockedEffects.length ? p.lockedEffects.map(getEffectName).join(", ") : "no effects"}
               </div>
             )}
           </div>
