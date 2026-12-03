@@ -1,8 +1,11 @@
 /**
- * Setup commands: `doctor` (what this machine can do right now, and how to fix what is missing) and
- * `update` (replace this tool with the published one, and the local solver with its latest release).
+ * Setup commands: `doctor` (what this machine can do right now, and how to fix what is missing),
+ * `update` (replace this tool, or the whole agent skill when the tool runs from one, with the
+ * published one, and the local solver with its latest release) and `skill install` (put the agent
+ * skill in an agent's skills folder).
  */
-import { AGENT_BUILT, AGENT_FILE, AGENT_FILE_URL, AGENT_INDEX_URL, AGENT_VERSION, API_URL, BAZAAR_URL, CliError, flagOn, isRecord, LEADERBOARD_ENGINE, type Command, type Ctx } from "../core";
+import { AGENT_BUILT, AGENT_FILE, AGENT_FILE_URL, AGENT_INDEX_URL, AGENT_VERSION, API_URL, BAZAAR_URL, CliError, flag, flagOn, isRecord, LEADERBOARD_ENGINE, SKILL_NAME, SKILL_ZIP_URL, usage, type Command, type Ctx } from "../core";
+import { installSkill, publishedSkill, SKILL_FOLDERS, skillFolderFor, skillRootOf, skillVersionIn } from "../skill";
 import { compareVersions, installSolver, installStepsHere, latestSolverRelease, probePythons, PYTHON_NEED, solverStatus } from "../solverEnv";
 
 const PROGRAM = "node greenhouse.mjs";
@@ -67,10 +70,14 @@ const doctor: Command = {
     const next: string[] = [];
     const notes: string[] = [];
 
-    // The tool: the running copy, and the copy "update" downloaded earlier, if any.
+    // The tool: the running copy, and the copy "update" downloaded earlier, if any. Run from an
+    // installed skill, "update" refreshes the skill folder itself, so a saved copy plays no part.
     const tool: Record<string, unknown> = { version: AGENT_VERSION, built: AGENT_BUILT || null, runningFrom: ctx.selfPath ?? "(run from source)", dataFolder: ctx.home };
+    const skillRoot = skillRootOf(ctx);
+    const skillVersion = skillRoot ? skillVersionIn(ctx, skillRoot) : null;
+    if (skillRoot) tool.skill = { folder: skillRoot, version: skillVersion };
     const updatedPath = updatedToolPath(ctx);
-    const updated = ctx.selfPath && samePath(ctx.selfPath, updatedPath) ? null : toolFileVersion(ctx, updatedPath);
+    const updated = skillRoot || (ctx.selfPath && samePath(ctx.selfPath, updatedPath)) ? null : toolFileVersion(ctx, updatedPath);
     const preferSaved = (why: string) => {
       tool.use = `node "${updatedPath}"`;
       tool.useNote = `${why} Run every command with that file instead of this one.`;
@@ -80,7 +87,15 @@ const doctor: Command = {
       : await Promise.all([probe(ctx, AGENT_INDEX_URL), probe(ctx, `${API_URL}/`), probe(ctx, BAZAAR_URL, 10000), probe(ctx, FLOWS_ENGINE_URL, 10000)]);
     if (net) {
       const index = net[0];
-      if (index.ok && isRecord(index.body) && typeof index.body.version === "string") {
+      if (index.ok && isRecord(index.body) && typeof index.body.version === "string" && skillRoot) {
+        // The skill: its instructions and its tool come and go together.
+        const latest = index.body.version;
+        const pub = publishedSkill(index.body);
+        tool.published = latest;
+        tool.upToDate = latest === AGENT_VERSION && (!pub?.version || pub.version === skillVersion);
+        if (pub?.version) (tool.skill as Record<string, unknown>).published = pub.version;
+        if (!tool.upToDate) next.push(`${PROGRAM} update   (a newer release of this skill is published${pub?.version ? `: ${pub.version}` : ""}; update replaces ${skillRoot} with it, instructions and tool)`);
+      } else if (index.ok && isRecord(index.body) && typeof index.body.version === "string") {
         const latest = index.body.version;
         tool.published = latest;
         tool.upToDate = latest === AGENT_VERSION;
@@ -184,7 +199,8 @@ const update: Command = {
   usage: ["update", "update --check"],
   options: [{ flag: "--check", help: "Only report what would be updated; change nothing." }],
   notes: [
-    "The new tool is saved in the tool's own folder (shown as \"dataFolder\" by doctor: .skyshards-greenhouse in the home folder), not over the copy that is running, which may sit in a read-only place. The result gives the full path: run every later command with that file.",
+    "Run from an installed agent skill (<skills folder>/skyshards-greenhouse/scripts/greenhouse.mjs), it replaces that whole skill folder with the published release: the instructions and the tool together. Read SKILL.md again afterwards; it may have changed.",
+    "Run from anywhere else, the new tool is saved in the tool's own folder (shown as \"dataFolder\" by doctor: .skyshards-greenhouse in the home folder), not over the copy that is running, which may sit in a read-only place. The result gives the full path: run every later command with that file.",
     "The solver is updated only when it is installed and its version differs from the latest release; its .venv and config.json are kept, and its Python packages are reinstalled only when they changed.",
   ],
   async run(ctx, args) {
@@ -195,7 +211,25 @@ const update: Command = {
     const idx = await probe(ctx, AGENT_INDEX_URL, 15000);
     const index = isRecord(idx.body) ? idx.body : {};
     const latest = idx.ok && typeof index.version === "string" ? index.version : null;
-    if (latest === null) {
+    const skillRoot = skillRootOf(ctx);
+    if (skillRoot && latest !== null) {
+      // An installed skill: replace the whole folder, so the instructions match the tool.
+      const installed = skillVersionIn(ctx, skillRoot);
+      const pub = publishedSkill(index);
+      const current = latest === AGENT_VERSION && (!pub?.version || pub.version === installed);
+      if (current) out.skill = { upToDate: true, folder: skillRoot, version: installed, tool: AGENT_VERSION };
+      else if (check) out.skill = { upToDate: false, folder: skillRoot, installed, published: pub?.version ?? null, action: `run "${PROGRAM} update" to replace the skill folder with it` };
+      else {
+        const r = await installSkill(ctx, skillRoot, { index });
+        out.skill = {
+          updated: true,
+          folder: r.folder,
+          from: r.previous ?? installed ?? AGENT_VERSION,
+          to: r.version,
+          note: "The skill's instructions and tool were replaced with the published release. Read SKILL.md again before going on: it may have changed. Run the tool as before.",
+        };
+      }
+    } else if (latest === null) {
       out.tool = {
         checked: false,
         version: AGENT_VERSION,
@@ -246,4 +280,42 @@ const update: Command = {
   },
 };
 
-export const SETUP_COMMANDS: Command[] = [doctor, update];
+// ---- skill install ------------------------------------------------------------------------------
+
+const skillInstall: Command = {
+  name: "skill install",
+  summary: "Put the agent skill (its instructions and this tool) in an agent's skills folder, or replace an older copy there.",
+  usage: ["skill install --for claude", "skill install --for agents", "skill install --dir ~/my-agent/skills"],
+  options: [
+    { flag: "--for claude|agents", help: `claude: Claude Code (~/.claude/skills). agents: ${SKILL_FOLDERS.agents.harnesses} (~/.agents/skills).` },
+    { flag: "--dir DIR", help: `Any other skills folder; the skill goes in DIR/${SKILL_NAME}. A leading ~ is the home folder.` },
+    { flag: "--zip FILE", help: `Install from a downloaded ${SKILL_NAME}.zip instead of downloading it.` },
+  ],
+  notes: [
+    `Downloads ${SKILL_ZIP_URL}, checks it against the size and SHA-256 in ${AGENT_INDEX_URL}, and unpacks it to <skills folder>/${SKILL_NAME}. An older copy of the skill there is replaced; a folder that holds anything else is left alone and the command stops.`,
+    "Install in one folder only: a harness that reads both ~/.claude/skills and ~/.agents/skills would list the skill twice. Most harnesses list a new skill from their next session.",
+    `Later, "update" run with the installed tool replaces the skill folder with the published release.`,
+  ],
+  async run(ctx, args) {
+    const dir = flag(args, "dir");
+    const forWho = flag(args, "for");
+    if ((dir === undefined) === (forWho === undefined)) {
+      throw usage("Say where the skill goes: --for claude, --for agents or --dir DIR (one of them).", `claude is Claude Code (~/.claude/skills); agents is ${SKILL_FOLDERS.agents.harnesses} (~/.agents/skills).`);
+    }
+    const folder = skillFolderFor(ctx, { for: forWho, dir });
+    const r = await installSkill(ctx, folder, { zipPath: flag(args, "zip") });
+    const tool = `node "${ctx.resolve(folder, "scripts", "greenhouse.mjs")}"`;
+    return {
+      installed: true,
+      folder: r.folder,
+      version: r.version,
+      ...(r.replaced ? { replaced: r.previous ? `version ${r.previous}` : "an older copy" } : {}),
+      files: r.files,
+      from: r.from,
+      tool,
+      next: [`${tool} doctor`, "Start a new session of the agent so it lists the skill (Gemini CLI: /skills reload)."],
+    };
+  },
+};
+
+export const SETUP_COMMANDS: Command[] = [doctor, update, skillInstall];

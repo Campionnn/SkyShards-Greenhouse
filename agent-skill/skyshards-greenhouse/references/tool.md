@@ -32,8 +32,8 @@ number · Reading a run · Reading a sweep and a compare · Reading rank · Read
   commands below.
 - **Where it keeps things.** The tool's data folder is `~/.skyshards-greenhouse` (on Windows,
   `C:\Users\<name>\.skyshards-greenhouse`). `gh doctor` shows it as `tool.dataFolder`. The folder holds the local
-  solver (`skyshards-solver`) and any newer `greenhouse.mjs` that `gh update` downloads. Simulation commands write
-  nothing there. Three environment variables change these places:
+  solver (`skyshards-solver`), and a newer `greenhouse.mjs` when `gh update` is run from a copy outside a skill (run
+  from this skill, `update` replaces the skill folder itself). Simulation commands write nothing there. Three environment variables change these places:
 
   | Variable | Effect |
   |---|---|

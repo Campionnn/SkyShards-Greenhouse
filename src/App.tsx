@@ -15,6 +15,7 @@ const FlowDetailPage = lazy(() => import("./pages/FlowDetailPage").then((module)
 const FlowsAdminPage = lazy(() => import("./pages/FlowsAdminPage").then((module) => ({ default: module.FlowsAdminPage })));
 const AuthCallbackPage = lazy(() => import("./pages/AuthCallbackPage").then((module) => ({ default: module.AuthCallbackPage })));
 const AboutPage = lazy(() => import("./pages/AboutPage").then((module) => ({ default: module.AboutPage })));
+const AgentPage = lazy(() => import("./pages/AgentPage").then((module) => ({ default: module.AgentPage })));
 const ContactPage = lazy(() => import("./pages/ContactPage").then((module) => ({ default: module.ContactPage })));
 const PrivacyPolicy = lazy(() => import("./pages/PrivacyPolicy"));
 const WikiPage = lazy(() => import("./pages/WikiPage").then((module) => ({ default: module.WikiPage })));
@@ -163,6 +164,14 @@ const router = createBrowserRouter([
         element: (
           <Suspense fallback={<LoadingSpinner />}>
             <WikiPage />
+          </Suspense>
+        ),
+      },
+      {
+        path: "ai",
+        element: (
+          <Suspense fallback={<LoadingSpinner />}>
+            <AgentPage />
           </Suspense>
         ),
       },

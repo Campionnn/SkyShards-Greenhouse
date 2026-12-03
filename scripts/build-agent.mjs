@@ -6,8 +6,10 @@
 //
 // Also writes, beside it:
 // - skyshards-greenhouse.zip: the agent skill (agent-skill/skyshards-greenhouse, the instructions
-//   an AI agent reads) with this greenhouse.mjs inside as scripts/greenhouse.mjs. Players give the
-//   zip to their agent; the skill and the tool in it always come from the same build.
+//   an AI agent reads) with this greenhouse.mjs inside as scripts/greenhouse.mjs and the skill's
+//   version in VERSION, so the skill and the tool in it always come from the same build.
+// - install.md: agent-skill/INSTALL.md, the steps an agent follows to install the skill (the site's
+//   /ai page gives players a prompt that points their agent at it).
 // - index.json: the version, size and SHA-256 of both files, the leaderboard engine version the tool
 //   was built from, and where the local solver lives. The CLI's `doctor` and `update` read it to
 //   tell a stale copy from a current one.
@@ -67,7 +69,8 @@ const probe = await build({
   define: { ...env, __AGENT_VERSION__: '"probe"', __AGENT_BUILT__: '"probe"', __LEADERBOARD_ENGINE__: '"probe"' },
 });
 const inputs = Object.keys(probe.metafile.inputs).sort();
-const version = hashInputs(repoRoot, inputs);
+// Line endings left out, so the same source gives the same version on any checkout.
+const version = hashInputs(repoRoot, inputs, { content: true });
 const built = new Date().toISOString();
 
 // Nothing from the page's React tree may be pulled in: it would mean a helper stopped being pure.
@@ -175,18 +178,29 @@ function zip(entries, date) {
   return Buffer.concat([...locals, dir, end]);
 }
 
-const skillFiles = listFiles(skillDir).filter((f) => f !== "scripts/greenhouse.mjs");
+const skillFiles = listFiles(skillDir).filter((f) => f !== "scripts/greenhouse.mjs" && f !== "VERSION");
 if (!skillFiles.includes("SKILL.md")) {
   console.error(`build-agent: ${relative(repoRoot, skillDir)} has no SKILL.md`);
   process.exit(1);
 }
+// The skill's version: its files and the tool's version, line endings left out. "doctor" and
+// "update" compare it with the installed copy's VERSION, so a change to the instructions alone is
+// an update too.
+const skillHash = createHash("sha256");
+for (const f of skillFiles) skillHash.update(`${f}\0${readFileSync(join(skillDir, f), "utf8").replace(/\r\n/g, "\n")}\0`);
+skillHash.update(version);
+const skillVersion = skillHash.digest("hex").slice(0, 16);
 const zipBytes = zip(
-  [...skillFiles.map((f) => [f, readFileSync(join(skillDir, f))]), ["scripts/greenhouse.mjs", bytes]]
+  [...skillFiles.map((f) => [f, readFileSync(join(skillDir, f))]), ["scripts/greenhouse.mjs", bytes], ["VERSION", Buffer.from(`${skillVersion}\n`)]]
     .sort((a, b) => a[0].localeCompare(b[0]))
     .map(([f, data]) => [`${SKILL_NAME}/${f}`, data]),
   new Date(built)
 );
 writeFileSync(zipFile, zipBytes);
+
+// The install steps an agent follows (served as /agent/install.md).
+const installSource = resolve(repoRoot, "agent-skill", "INSTALL.md");
+writeFileSync(resolve(outDir, "install.md"), readFileSync(installSource, "utf8").replace(/\r\n/g, "\n"));
 
 const index = {
   name: "skyshards-greenhouse-agent",
@@ -204,7 +218,9 @@ const index = {
     python: "64-bit 3.10 to 3.14",
   },
   usage: "node greenhouse.mjs help",
+  install: "https://greenhouse.skyshards.com/agent/install.md",
   skill: {
+    version: skillVersion,
     file: `${SKILL_NAME}.zip`,
     url: `https://greenhouse.skyshards.com/agent/${SKILL_NAME}.zip`,
     bytes: zipBytes.length,
@@ -228,8 +244,10 @@ besides Node.js 20 or newer (https://nodejs.org/).
 
 Version ${version}, built ${built}. index.json in this folder has the size and SHA-256.
 
-For an AI agent (Claude Code and the like): ${index.skill.file} is a skill folder with this tool
-inside. Unzip it where the agent looks for skills; SKILL.md tells it the rest.
+For an AI agent (Claude Code, Codex, Gemini CLI, Cursor and the like): ${index.skill.file} is a
+skill folder with this tool inside. To install it, give the agent this prompt:
+
+  Install the SkyShards Greenhouse skill by following the instructions at ${index.install}
 
 Finding layouts uses the SkyShards local solver (${index.solver.repo},
 Python ${index.solver.python}): "node greenhouse.mjs solver install" sets it up.
@@ -237,4 +255,4 @@ Python ${index.solver.python}): "node greenhouse.mjs solver install" sets it up.
 Source: https://github.com/Campionnn/SkyShards-Greenhouse (src/agent).
 `;
 writeFileSync(resolve(outDir, "README.txt"), readme);
-console.log(`build-agent: ${relative(repoRoot, outFile)} (${(bytes.length / 1024).toFixed(0)} KB, ${inputs.length} inputs, version ${version}, leaderboard engine ${leaderboard.version}); ${relative(repoRoot, zipFile)} (${(zipBytes.length / 1024).toFixed(0)} KB, ${skillFiles.length + 1} files)`);
+console.log(`build-agent: ${relative(repoRoot, outFile)} (${(bytes.length / 1024).toFixed(0)} KB, ${inputs.length} inputs, version ${version}, leaderboard engine ${leaderboard.version}); ${relative(repoRoot, zipFile)} (${(zipBytes.length / 1024).toFixed(0)} KB, ${skillFiles.length + 2} files, skill version ${skillVersion})`);

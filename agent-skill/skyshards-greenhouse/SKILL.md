@@ -33,9 +33,10 @@ The tool is in this skill at [scripts/greenhouse.mjs](scripts/greenhouse.mjs). B
    https://nodejs.org/). Open a new shell afterwards so `node` is found.
 2. **`gh doctor`.** It reports what works on this computer and lists under `next` the commands that fix the rest. Run
    it once at the start of a session and follow it:
-   - If it says a newer tool is published, run `gh update`. The new file is saved in the tool's own folder
-     (`.skyshards-greenhouse` in the player's home folder), and `doctor` and `update` print the command to use from
-     then on (`tool.use`). Use that file instead of the one in this skill.
+   - If it says a newer release is published, run `gh update`. Run from this skill, it replaces the whole skill
+     folder (these instructions and the tool) with the published release: read SKILL.md again afterwards, it may
+     have changed. A copy of the tool outside a skill is saved to `.skyshards-greenhouse` in the player's home
+     folder instead, and `update` prints the command to use from then on (`tool.use`).
    - `ready.simulating` is always true: everything except finding new layouts works from here.
 3. **The solver, only when a layout has to be found.** `gh solver install` downloads the SkyShards local solver
    (https://github.com/Campionnn/SkyShards-Solver), builds its Python environment and checks it. It needs 64-bit Python

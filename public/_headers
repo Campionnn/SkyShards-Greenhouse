@@ -9,3 +9,7 @@
   Cache-Control: public, max-age=300
   Access-Control-Allow-Origin: *
   X-Robots-Tag: noindex
+
+# What an agent reads to install the skill (the /ai page's prompt points here).
+/agent/install.md
+  Content-Type: text/markdown; charset=utf-8

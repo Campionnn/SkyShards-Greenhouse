@@ -44,6 +44,7 @@ export const Layout: React.FC = () => {
           {[
             { href: "https://skyshards.com", label: "SkyShards", external: true },
             { href: DISCORD_PATH, label: "Discord", external: true },
+            { href: "/ai", label: "AI agent" },
             { href: "/about", label: "About" },
             { href: "/contact", label: "Contact" },
             { href: "/privacy-policy", label: "Privacy policy" },

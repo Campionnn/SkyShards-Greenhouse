@@ -19,6 +19,9 @@ export const SOLVER_ZIP_URL = `${SOLVER_REPO}/releases/latest/download/skyshards
 export const AGENT_FILE = "greenhouse.mjs";
 export const AGENT_INDEX_URL = `${SITE_URL}/agent/index.json`;
 export const AGENT_FILE_URL = `${SITE_URL}/agent/${AGENT_FILE}`;
+/** The agent skill this tool ships in (agent-skill/skyshards-greenhouse in the site's repo). */
+export const SKILL_NAME = "skyshards-greenhouse";
+export const SKILL_ZIP_URL = `${SITE_URL}/agent/${SKILL_NAME}.zip`;
 
 declare const __AGENT_VERSION__: string | undefined;
 declare const __AGENT_BUILT__: string | undefined;
@@ -93,6 +96,8 @@ export interface Ctx {
    * be read-only (a skill's folder).
    */
   home: string;
+  /** The user's home folder (os.homedir()): where agent harnesses keep their skills folders. */
+  userHome: string;
   /** Full path of the running CLI file (for self-update and worker threads); null when run from source. */
   selfPath: string | null;
   env: Record<string, string | undefined>;

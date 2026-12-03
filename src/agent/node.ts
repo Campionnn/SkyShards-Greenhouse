@@ -151,6 +151,7 @@ export function nodeCtx(selfPath: string | null): Ctx {
     // Not next to the tool file: an agent skill's folder can be read-only, and the solver must
     // survive the tool being replaced or run from another copy.
     home: process.env.SKYSHARDS_HOME ? resolve(process.cwd(), process.env.SKYSHARDS_HOME) : resolve(homedir(), ".skyshards-greenhouse"),
+    userHome: homedir(),
     selfPath,
     env: process.env,
     platform: process.platform,

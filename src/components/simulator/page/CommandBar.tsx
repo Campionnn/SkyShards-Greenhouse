@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
-import { AlertTriangle, ChevronDown, ChevronLeft, ChevronRight, Clock, Dices, Download, Eraser, Eye, FolderOpen, Play, RotateCcw, Save, SlidersHorizontal, Square, Trophy, Undo2, Upload, UserRound } from "lucide-react";
+import { AlertTriangle, Bot, ChevronDown, ChevronLeft, ChevronRight, Clock, Dices, Download, Eraser, Eye, FolderOpen, Play, RotateCcw, Save, SlidersHorizontal, Square, Trophy, Undo2, Upload, UserRound } from "lucide-react";
+import { AGENT_PAGE_PATH } from "../../agent/agentLinks";
 import type { SimulationView } from "../../../hooks/useSimulation";
 import { applyRules, ruleDifferences, type RuleKind } from "../../../leaderboard/rules";
 import { EVERY, nearestEvery } from "../../../leaderboard/tiers";
@@ -653,6 +654,9 @@ export const FlowsMenuItems: React.FC<{
     <MenuSeparator />
     <MenuItem icon={<Trophy />} onSelect={() => (close(), onSubmit())} hint="Put these flows on the public board">
       Submit to leaderboard…
+    </MenuItem>
+    <MenuItem icon={<Bot />} onSelect={() => (close(), window.open(AGENT_PAGE_PATH, "_blank", "noopener"))} hint="Let a coding agent design and test flows (new tab)">
+      Build with an AI agent
     </MenuItem>
     {onStartOver && (
       <>

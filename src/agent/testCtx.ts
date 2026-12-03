@@ -99,6 +99,7 @@ export function testCtx(opts: TestCtxOptions = {}): TestCtx {
     mkdirp: () => {},
     resolve: (...parts) => join(...parts),
     home: "/home",
+    userHome: "/users/me",
     selfPath: null,
     env: opts.env ?? {},
     platform: opts.platform ?? "linux",

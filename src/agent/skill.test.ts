@@ -5,7 +5,9 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
+import { INSTALL_PROMPT, INSTALL_URL, SKILL_ZIP_PATH } from "../components/agent/agentLinks";
 import { COMMANDS } from "./commands";
+import { AGENT_FILE_URL, AGENT_INDEX_URL, SITE_URL, SKILL_ZIP_URL } from "./core";
 import { cli, testCtx } from "./testCtx";
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -67,5 +69,20 @@ describe("the agent skill", () => {
       }
     }
     expect([...unknown]).toEqual([]);
+  });
+
+  it("INSTALL.md (served as /agent/install.md) uses the tool's real commands and the published URLs, and the /ai page points at it", () => {
+    const text = readFileSync(resolve(SKILL, "..", "INSTALL.md"), "utf8");
+    expect(text).toContain(`fetch('${AGENT_FILE_URL}')`);
+    expect(text).toContain(AGENT_INDEX_URL);
+    const names = new Set(COMMANDS.list.map((c) => c.name));
+    for (const cmd of ["skill install", "doctor", "update"]) {
+      expect(names.has(cmd), cmd).toBe(true);
+      expect(text).toContain(cmd);
+    }
+    for (const opt of ["--for claude", "--for agents", "--dir"]) expect(text).toContain(opt);
+    expect(INSTALL_URL).toBe(`${SITE_URL}/agent/install.md`);
+    expect(INSTALL_PROMPT).toContain(INSTALL_URL);
+    expect(`${SITE_URL}${SKILL_ZIP_PATH}`).toBe(SKILL_ZIP_URL);
   });
 });

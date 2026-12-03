@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
-import { ArrowUpRight, MoreHorizontal, RefreshCw, Search, SlidersHorizontal } from "lucide-react";
+import { ArrowUpRight, Bot, MoreHorizontal, RefreshCw, Search, SlidersHorizontal } from "lucide-react";
+import { AGENT_PAGE_PATH } from "../components/agent/agentLinks";
 import { AccountControl, BoardToggle, KitSwitch } from "../components/flows/FlowControls";
 import { FilterBar, PlotsField, type PlotsFilter } from "../components/flows/FlowFilters";
 import { FlowRowItem, PhoneRowItem } from "../components/flows/ranking/RankingRow";
@@ -122,6 +123,9 @@ const SearchBox: React.FC<{ value: string; onChange: (v: string) => void; classN
 
 const submitLink =
   "focus-ring hit-area inline-flex h-8 shrink-0 items-center gap-1.5 rounded-control border border-line-strong bg-surface-control px-3 text-body font-medium text-fg-body transition-colors duration-(--duration-hover) hover:bg-surface-hover";
+
+const agentLink =
+  "focus-ring hit-area inline-flex h-8 shrink-0 items-center rounded-control px-2 text-body text-fg-muted transition-colors duration-(--duration-hover) hover:bg-surface-hover hover:text-fg";
 
 export const FlowsPage: React.FC = () => {
   const [params, setParams] = useListParams();
@@ -352,6 +356,9 @@ export const FlowsPage: React.FC = () => {
                   <Link to="/simulator" role="menuitem" tabIndex={-1} className="focus-ring-inset flex h-11 items-center gap-2 rounded-inner px-2 text-body text-fg-body hover:bg-surface-hover" onClick={close}>
                     <ArrowUpRight aria-hidden className="size-3.5 text-fg-meta" /> Submit a flow
                   </Link>
+                  <Link to={AGENT_PAGE_PATH} role="menuitem" tabIndex={-1} className="focus-ring-inset flex h-11 items-center gap-2 rounded-inner px-2 text-body text-fg-body hover:bg-surface-hover" onClick={close}>
+                    <Bot aria-hidden className="size-3.5 text-fg-meta" /> Build with an AI agent
+                  </Link>
                   <MenuItem icon={<RefreshCw />} disabled={loading} onSelect={() => (setReload((n) => n + 1), close())}>
                     Reload the list
                   </MenuItem>
@@ -411,6 +418,10 @@ export const FlowsPage: React.FC = () => {
         </div>
         <div className="flex items-center gap-2">
           <AccountControl />
+          {/* Secondary: a quiet text link, not a button beside "Submit a flow". */}
+          <Link to={AGENT_PAGE_PATH} className={agentLink}>
+            Build with an AI agent
+          </Link>
           <Link to="/simulator" className={submitLink}>
             Submit a flow <ArrowUpRight aria-hidden className="size-3.5 text-fg-meta" />
           </Link>

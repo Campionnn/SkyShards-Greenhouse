@@ -61,6 +61,12 @@ export const SITE_ROUTES: SiteRoute[] = [
     indexed: true,
   },
   {
+    path: "/ai",
+    title: "Build Greenhouse Flows with an AI Agent | SkyShards",
+    description: "Let a coding agent such as Claude Code, Codex or Gemini CLI design Greenhouse layouts and build and test flows with the SkyShards simulator on your computer.",
+    indexed: true,
+  },
+  {
     path: "/about",
     title: "About | SkyShards Greenhouse",
     description: "About SkyShards Greenhouse, the Hypixel SkyBlock Greenhouse calculator, designer and simulator.",

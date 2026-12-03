@@ -21,7 +21,10 @@ const NAV_ITEMS = [
   { path: "/wiki", label: "Wiki" },
 ] as const;
 
+// The desktop bar is full (it only just fits at 1024px), so the AI agent page is linked from the
+// footer, the layout rankings header and the simulator's Flows menu, and here in the phone sheet.
 const SECONDARY = [
+  { href: "/ai", label: "Build with an AI agent" },
   { href: "/about", label: "About" },
   { href: "/contact", label: "Contact" },
   { href: "/privacy-policy", label: "Privacy policy" },
