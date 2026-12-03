@@ -10,6 +10,7 @@ import { ConfirmDialog } from "../components/flows/detail/ConfirmDialog";
 import { DetailTabs } from "../components/flows/detail/DetailTabs";
 import { useIsPhone, useMinuteClock, useScrollPadding } from "../components/flows/detail/detailHooks";
 import { useDetailModel } from "../components/flows/detail/detailModel";
+import { useFlowGuide } from "../components/flows/detail/guideModel";
 import { tabFrom, type DetailTab } from "../components/flows/detail/detailText";
 import { EVERY } from "../leaderboard/tiers";
 import { SummaryStrip } from "../components/flows/detail/SummaryStrip";
@@ -379,6 +380,7 @@ export const FlowDetailView: React.FC<{ detail: FlowDetail; onChange: (d: FlowDe
   // Read on every render: locking the admin key in another tab hides the moderation row on the next render.
   const admin = !!getAdminKey();
   const m = useDetailModel(detail, viewer);
+  const guide = useFlowGuide(detail, viewer, m);
   // The price editor lists what this flow trades (any cell) first; "All items" adds the rest.
   const pricedItems = useMemo(() => tradedItems(detail.cells.map((c) => c.median)), [detail.cells]);
   const owner = !!user && user.id === detail.author.id;
@@ -566,7 +568,17 @@ export const FlowDetailView: React.FC<{ detail: FlowDetail; onChange: (d: FlowDe
         )}
       </header>
 
-      <SummaryStrip viewer={viewer} m={m} phone={phone} onKind={selectKind} onEditStats={() => setStatsOpen(true)} onImport={() => setImporting(true)} crop={rankedCrop} />
+      <SummaryStrip
+        viewer={viewer}
+        m={m}
+        phone={phone}
+        onKind={selectKind}
+        onEditStats={() => setStatsOpen(true)}
+        onImport={() => setImporting(true)}
+        crop={rankedCrop}
+        guide={guide}
+        onHarvest={() => setTab("harvest")}
+      />
 
       {notes.length > 0 && (
         <div className="space-y-1" role="status">
@@ -578,7 +590,18 @@ export const FlowDetailView: React.FC<{ detail: FlowDetail; onChange: (d: FlowDe
         </div>
       )}
 
-      <DetailTabs detail={detail} viewer={viewer} m={m} tab={tab} onTab={setTab} phone={phone} onEditPrice={setPricing} onEditStats={() => setStatsOpen(true)} />
+      <DetailTabs
+        detail={detail}
+        viewer={viewer}
+        m={m}
+        guide={guide}
+        tab={tab}
+        onTab={setTab}
+        phone={phone}
+        onEditPrice={setPricing}
+        onEditStats={() => setStatsOpen(true)}
+        onImport={() => setImporting(true)}
+      />
 
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3 text-meta text-fg-meta">
         <PriceNote viewer={viewer} now={now} onEditPrices={() => setPricing(null)} />
@@ -699,7 +722,7 @@ const Skeleton: React.FC = () => {
         </div>
       </div>
       <div className="flex gap-6 border-b border-line px-2.5 pb-2.5 pt-1">
-        {[24, 16, 24, 20, 26].map((w, i) => (
+        {[24, 18, 16, 24, 20, 26, 28].map((w, i) => (
           <Bone key={i} className="h-4" style={{ width: `${w * 4}px` }} />
         ))}
       </div>

@@ -11,6 +11,14 @@ export const SEEDS_OTHER_TIERS = 3;
 /** Rows a list shows before "Show all". */
 export const LIST_ROWS = 8;
 
+/**
+ * Cycles the "Test with your stats" runs may simulate (the run goes 25% past them, like the
+ * server's): short runs for the early days, up to twice the board's longest (each run also has
+ * verify.ts's wall-clock backstop).
+ */
+export const TEST_MIN_CYCLES = 100;
+export const TEST_MAX_CYCLES = 10000;
+
 /** The three board numbers' names. */
 export const KIND_NAME: Record<CellKind, string> = { ironman: "From nothing", ironman_kit: "With the starting items", normal: "Normal" };
 /** Short names for phones. */
@@ -19,15 +27,21 @@ export const KIND_SHORT: Record<CellKind, string> = { ironman: "From nothing", i
 export const KIND_BOARD: Record<CellKind, string> = { ironman: "Ironman", ironman_kit: "Ironman", normal: "Bazaar" };
 
 /** The detail page's sections (the `?tab=` values). */
-export type DetailTab = "need" | "earn" | "freq" | "flow" | "proof" | "test";
+export type DetailTab = "need" | "harvest" | "earn" | "freq" | "flow" | "proof" | "test";
 export const DETAIL_TABS: { value: DetailTab; label: string; short: string }[] = [
   { value: "need", label: "What you need", short: "Needs" },
+  { value: "harvest", label: "Harvesting", short: "Harvest" },
   { value: "earn", label: "Earnings", short: "Earnings" },
   { value: "freq", label: "Login frequency", short: "Frequency" },
   { value: "flow", label: "How it works", short: "Flow" },
   { value: "proof", label: "Effort and seeds", short: "Effort" },
   { value: "test", label: "Test with your stats", short: "Test" },
 ];
+/**
+ * Below this window width the tabs take their short labels and scroll sideways if needed: the full
+ * ones need about 780px of content, which the page has from about 1,300px with the side ad slots.
+ */
+export const TABS_NARROW_QUERY = "(max-width: 1299px)";
 export const tabFrom = (raw: string | null): DetailTab => (DETAIL_TABS.some((t) => t.value === raw) ? (raw as DetailTab) : "need");
 
 /** The sub-line under a board number (F58). */

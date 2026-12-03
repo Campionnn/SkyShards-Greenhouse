@@ -4,39 +4,32 @@ import type { FlowDetail } from "../../../leaderboard/api";
 import { effortPerDay, loginsPerDay } from "../../../leaderboard/effort";
 import type { RunResult } from "../../../leaderboard/result";
 import type { FlowViewer } from "../../../hooks/useFlowViewer";
-import { builderText, percent, prepText, ratioText, TIER_LABEL } from "../../../leaderboard/view";
+import { percent, ratioText, TIER_LABEL } from "../../../leaderboard/view";
 import { cycleHours } from "../../../leaderboard/tiers";
 import { EFFORT_WEIGHTS } from "../../../simulator";
 import type { EffortKind } from "../../../simulator/sim/state";
 import { formatCoins, formatRate, nameOf } from "../../simulator/format";
 import { Fact } from "../../ui/Card";
 import { cn } from "../../ui/cn";
-import { InfoHint } from "../../ui/InfoHint";
-import { Bone, KitButton, KitLabel, Pill, TabPanel, Tabs } from "../../ui/kit";
-import { EmptyCells, FlowWalkthrough, ItemBreakdown, SeedTable, SourceBreakdown, WhatYouNeed } from "../FlowDetailSections";
+import { Bone, KitButton, Pill, TabPanel, Tabs } from "../../ui/kit";
+import { FlowWalkthrough, ItemBreakdown, SeedTable, SourceBreakdown } from "../FlowDetailSections";
 import { FlowMarkdown } from "../FlowMarkdown";
 import { MutationChip, SplitBar, SplitLegend } from "../FlowVisuals";
 import { EFFORT_LABEL, effortNumber, effortRows } from "../flowsDisplay";
 import { FrequencyChart } from "../FrequencyChart";
 import { simHref } from "../ranking/rankingHelpers";
+import { useMedia } from "../ranking/useMedia";
+import { stageText } from "../../../leaderboard/flowGuide";
+import { HarvestPanel } from "./HarvestPanel";
+import { NeedPanel } from "./NeedPanel";
+import { H2 } from "./SectionTitle";
 import { StatsTestPanel } from "./StatsTestPanel";
 import { useCellSeeds } from "./useCellSeeds";
 import type { DetailModel } from "./detailModel";
-import { DETAIL_TABS, forgivingText, SEEDS_MAX_TIER, SEEDS_OTHER_TIERS, type DetailTab } from "./detailText";
+import { DETAIL_TABS, forgivingText, SEEDS_MAX_TIER, SEEDS_OTHER_TIERS, TABS_NARROW_QUERY, type DetailTab } from "./detailText";
+import type { FlowGuide } from "./guideModel";
 
 /** The detail page's sections as sticky tabs (direction A); the tab is in the URL (`?tab=`). */
-
-const H2: React.FC<{ children: React.ReactNode; hint?: React.ReactNode; meta?: React.ReactNode; small?: boolean }> = ({ children, hint, meta, small }) => (
-  <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-    <h2 className={small ? "text-body font-semibold text-fg" : "text-title text-fg"}>{children}</h2>
-    {hint && (
-      <InfoHint title={typeof children === "string" ? children : undefined} width={300}>
-        {hint}
-      </InfoHint>
-    )}
-    {meta && <span className="min-w-0 text-secondary tabular-nums text-fg-meta">{meta}</span>}
-  </div>
-);
 
 const FORGIVING_HINT =
   "How much of your profit you keep when you come back later than planned. It compares the points in the shaded Forgiving range (your frequency up to twice it) with yours, counting the slightly-late ones the most. 100% means being late costs nothing; a low % means the flow falls apart if you miss a login. n/a at 12 cycles (nothing slower was simulated) or with no profit.";
@@ -72,56 +65,6 @@ const effortMeta = (r: RunResult): string => {
   const day = effortPerDay(r);
   if (day === null) return "no logins";
   return `${effortNumber(day)} a day · ${effortNumber(r.effort.avg)} per login · heaviest login ${effortNumber(r.effort.peak)}`;
-};
-
-/** The builder line (F59): how the starting items are made from nothing, and why it stops. */
-const BuilderLine: React.FC<{ m: DetailModel }> = ({ m }) =>
-  m.prep ? (
-    <div className="space-y-1" data-testid="builder-line">
-      <p className={cn("text-secondary", Object.keys(m.prep.kit).length === 0 ? "text-fg-body" : m.prep.done ? "text-fg-body" : "text-warn")} data-testid="starting-items">
-        {prepText(m.prep)}
-      </p>
-      <p className={cn("text-secondary", m.prep.done ? "text-fg-muted" : "text-warn")}>{builderText(m.prep)}</p>
-      {m.stopsNote && (
-        <p className="text-secondary text-warn" data-testid="stops-note">
-          {m.stopsNote}
-        </p>
-      )}
-    </div>
-  ) : null;
-
-const NeedPanel: React.FC<{ m: DetailModel; phone: boolean }> = ({ m, phone }) => {
-  if (!m.cell) return <p className="text-secondary text-fg-meta">Not verified at this frequency yet.</p>;
-  if (m.board === "normal")
-    return (
-      <div className="space-y-1">
-        <p className="text-body text-fg-body">
-          Buys what it is short of: <b className="font-semibold tabular-nums text-fg">{m.value ? formatCoins(m.value.boughtPerDay) : "—"}</b> a day, plus{" "}
-          <b className="font-semibold tabular-nums text-fg">{m.value ? formatCoins(m.value.buildCost) : "—"}</b> once to build the starting layouts.
-        </p>
-        <p className="text-secondary text-fg-muted">Nothing to bring: every placement is bought on the Bazaar.</p>
-      </div>
-    );
-  const empty = m.starved.length > 0 && (
-    <section className="space-y-1" aria-label="Empty layout cells">
-      <KitLabel
-        actions={
-          <InfoHint title="Empty layout cells">Cells the layouts couldn't fill for lack of stock, on average over the run. 5 or more (the highlighted counts) hold a plot back.</InfoHint>
-        }
-      >
-        Empty layout cells
-      </KitLabel>
-      <EmptyCells starved={m.cell.median.starved} stepName={m.stepName} limit={phone ? 4 : 6} />
-    </section>
-  );
-  return (
-    <div className={cn("grid items-start gap-8", !phone && empty ? "grid-cols-2" : "grid-cols-1")}>
-      <WhatYouNeed result={m.cell.median}>
-        <BuilderLine m={m} />
-      </WhatYouNeed>
-      {empty}
-    </div>
-  );
 };
 
 const EarnPanel: React.FC<{ m: DetailModel; viewer: FlowViewer; phone: boolean; onEditPrice?: (item: string | null) => void }> = ({ m, viewer, phone, onEditPrice }) => (
@@ -235,6 +178,7 @@ export const DetailTabs: React.FC<{
   detail: FlowDetail;
   viewer: FlowViewer;
   m: DetailModel;
+  guide: FlowGuide;
   tab: DetailTab;
   onTab: (t: DetailTab) => void;
   phone: boolean;
@@ -242,40 +186,53 @@ export const DetailTabs: React.FC<{
   onEditPrice?: (item: string | null) => void;
   /** Open the stats drawer (the Test tab's "Edit stats"). */
   onEditStats?: () => void;
-}> = ({ detail, viewer, m, tab, onTab, phone, onEditPrice, onEditStats }) => (
-  <div>
-    <div className={cn("sticky top-0 z-(--z-sticky) bg-surface-page", phone && "-mx-1 px-1")}>
-      <Tabs value={tab} onChange={onTab} items={DETAIL_TABS.map((t) => ({ value: t.value, label: phone ? t.short : t.label }))} idPrefix="flow-detail" label="Sections" scroll={phone} />
-    </div>
-    <TabPanel idPrefix="flow-detail" value={tab} className="kit-fade-in pt-4" key={tab}>
-      {tab === "need" && <NeedPanel m={m} phone={phone} />}
-      {tab === "earn" && <EarnPanel m={m} viewer={viewer} phone={phone} onEditPrice={onEditPrice} />}
-      {tab === "freq" && (
-        <section className="space-y-2" aria-label="Profit by online frequency">
-          <H2 hint={FORGIVING_HINT} meta={`${forgivingText(m.forgiving)} forgiving · ${TIER_LABEL[m.tierShown]} tier`}>
-            Profit by online frequency
-          </H2>
-          <FrequencyChart points={m.points} selected={viewer.every} hoursPerCycle={cycleHours(viewer.stats)} onSelect={viewer.setEvery} height={phone ? 150 : 200} />
-        </section>
-      )}
-      {tab === "flow" && (
-        <div className="space-y-6">
-          {detail.description?.trim() ? (
-            <section className="space-y-1.5" aria-label="Description">
-              <H2 small>Description</H2>
-              <FlowMarkdown text={detail.description} />
-            </section>
-          ) : null}
-          <section className="space-y-2" aria-label="The flow">
-            <H2 small hint="Every plot, step by step, as the real layouts. Hover a cell to see what it is. Edit in simulator loads the flow and opens the chosen step's layout.">
-              The flow
+  /** Open the Hypixel import (the Harvesting tab's tools). */
+  onImport?: () => void;
+}> = ({ detail, viewer, m, guide, tab, onTab, phone, onEditPrice, onEditStats, onImport }) => {
+  // The seven full labels need about 780px: narrower windows get the short ones, and the row scrolls if even they don't fit.
+  const narrow = useMedia(TABS_NARROW_QUERY);
+  return (
+    <div>
+      <div className={cn("sticky top-0 z-(--z-sticky) bg-surface-page", phone && "-mx-1 px-1")}>
+        <Tabs value={tab} onChange={onTab} items={DETAIL_TABS.map((t) => ({ value: t.value, label: phone || narrow ? t.short : t.label }))} idPrefix="flow-detail" label="Sections" scroll={phone || narrow} />
+      </div>
+      <TabPanel idPrefix="flow-detail" value={tab} className="kit-fade-in pt-4" key={tab}>
+        {tab === "need" && <NeedPanel m={m} guide={guide} phone={phone} onEditPrice={m.board === "normal" ? onEditPrice : undefined} overrides={viewer.bazaar.overrides} />}
+        {tab === "harvest" && <HarvestPanel guide={guide} viewer={viewer} phone={phone} onImport={onImport} />}
+        {tab === "earn" && <EarnPanel m={m} viewer={viewer} phone={phone} onEditPrice={onEditPrice} />}
+        {tab === "freq" && (
+          <section className="space-y-2" aria-label="Profit by online frequency">
+            <H2 hint={FORGIVING_HINT} meta={`${forgivingText(m.forgiving)} forgiving · ${TIER_LABEL[m.tierShown]} tier`}>
+              Profit by online frequency
             </H2>
-            <FlowWalkthrough detail={detail} stacked={phone} simAt={(plot, step) => simHref(detail.id, viewer.board, viewer.kit, { plot, step })} />
+            <FrequencyChart points={m.points} selected={viewer.every} hoursPerCycle={cycleHours(viewer.stats)} onSelect={viewer.setEvery} height={phone ? 150 : 200} />
           </section>
-        </div>
-      )}
-      {tab === "proof" && <ProofPanel detail={detail} m={m} viewer={viewer} phone={phone} />}
-      {tab === "test" && <StatsTestPanel detail={detail} viewer={viewer} m={m} phone={phone} onEditStats={onEditStats} />}
-    </TabPanel>
-  </div>
-);
+        )}
+        {tab === "flow" && (
+          <div className="space-y-6">
+            {detail.description?.trim() ? (
+              <section className="space-y-1.5" aria-label="Description">
+                <H2 small>Description</H2>
+                <FlowMarkdown text={detail.description} />
+              </section>
+            ) : null}
+            <section className="space-y-2" aria-label="The flow">
+              <H2 small hint="Every plot, step by step, as the real layouts. Hover a cell to see what it is. Edit in simulator loads the flow and opens the chosen step's layout.">
+                The flow
+              </H2>
+              <FlowWalkthrough
+                detail={detail}
+                stacked={phone}
+                simAt={(plot, step) => simHref(detail.id, viewer.board, viewer.kit, { plot, step })}
+                submission={guide.submission}
+                aloeStage={guide.aloeAt ? stageText(guide.aloeAt) : null}
+              />
+            </section>
+          </div>
+        )}
+        {tab === "proof" && <ProofPanel detail={detail} m={m} viewer={viewer} phone={phone} />}
+        {tab === "test" && <StatsTestPanel detail={detail} viewer={viewer} m={m} phone={phone} onEditStats={onEditStats} />}
+      </TabPanel>
+    </div>
+  );
+};

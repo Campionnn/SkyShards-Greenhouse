@@ -19,6 +19,8 @@ import { FrequencyPicker } from "../stats/FrequencyPicker";
 import { isDefaultStats, statsSummary } from "../stats/statsSummary";
 import type { DetailModel } from "./detailModel";
 import { deltaText, forgivingText, needSummary, numberSub, upkeepSummary } from "./detailText";
+import type { FlowGuide } from "./guideModel";
+import { HarvestRow } from "./HarvestPanel";
 
 /**
  * The verdict strip (direction A): whose stats the numbers are for (with Edit and Import right
@@ -99,7 +101,10 @@ export const SummaryStrip: React.FC<{
   onImport: () => void;
   /** The collection crop the ranking was sorted by (`by=collection&crop=…`), shown as one more fact. */
   crop?: ItemId | null;
-}> = ({ viewer, m, phone, onKind, onEditStats, onImport, crop }) => {
+  /** The harvest line (Aloe stage, tools) under the frequency; omitted = none. */
+  guide?: FlowGuide;
+  onHarvest?: () => void;
+}> = ({ viewer, m, phone, onKind, onEditStats, onImport, crop, guide, onHarvest }) => {
   const mine = !isDefaultStats(viewer);
   const deltas = mine
     ? Object.fromEntries(m.numbers.map((n) => [n.kind, deltaText(n.profitPerDay, m.maxNumbers.find((x) => x.kind === n.kind)?.profitPerDay ?? null)]))
@@ -128,7 +133,11 @@ export const SummaryStrip: React.FC<{
       <div className={cn("grid gap-x-4 gap-y-3 border-t border-line", phone ? "grid-cols-2 px-2 pt-3" : "grid-cols-5 px-4 py-3")}>
         {m.board === "normal" ? (
           <>
-            <Fact label="To build" value={m.value ? formatCoins(m.value.buildCost) : "—"} sub="once, the starting layouts" />
+            <Fact
+              label="To build"
+              value={guide?.shopping && (m.value || guide.shopping.once.length) ? formatCoins(guide.shopping.onceTotal) : m.value ? formatCoins(m.value.buildCost) : "—"}
+              sub="once, the starting layouts"
+            />
             <Fact label="Supplies" value={m.value ? formatCoins(m.value.boughtPerDay) : "—"} sub="bought per day" />
           </>
         ) : (
@@ -170,6 +179,7 @@ export const SummaryStrip: React.FC<{
         </span>
         <GainsFacts m={m} crop={crop} className={phone ? "w-full" : "ml-auto"} />
       </div>
+      {guide && onHarvest && <HarvestRow guide={guide} viewer={viewer} phone={phone} onOpen={onHarvest} />}
     </section>
   );
 };

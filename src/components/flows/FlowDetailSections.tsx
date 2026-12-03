@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { ChevronDown, ExternalLink, Flag, FlaskConical, LoaderCircle } from "lucide-react";
 import type { FlowDetail, FlowSeedResult, FlowStatusResponse } from "../../leaderboard/api";
-import type { Board, CellKind } from "../../leaderboard/rules";
+import { layoutMaterials, policyNotes, stepPolicies } from "../../leaderboard/flowGuide";
+import { parseSubmission, type Board, type CellKind, type Submission } from "../../leaderboard/rules";
 import { valueResult, type Quotes } from "../../leaderboard/pricing";
 import { spreadRatio, type RunResult } from "../../leaderboard/result";
 import {
@@ -385,11 +386,18 @@ export const FlowWalkthrough: React.FC<{
   stacked?: boolean;
   /** The simulator link that opens a plot's step in the layout editor; shows "Edit in simulator". */
   simAt?: (plot: number, step: number) => string;
-}> = ({ detail, cellSize, maxCell = 40, stacked, simAt }) => {
+  /** The parsed payload (the page's guide has it); parsed here when omitted. */
+  submission?: Submission | null;
+  /** The stage All-in Aloe is broken at for the viewer's frequency, for the step notes. */
+  aloeStage?: string | null;
+}> = ({ detail, cellSize, maxCell = 40, stacked, simAt, submission: given, aloeStage }) => {
   const plots = detail.payload?.plots ?? [];
   const summaries = new Map((detail.summary?.plots ?? []).map((p) => [p.id, p]));
   const [plotIdx, setPlotIdx] = useState(0);
   const [active, setActive] = useState<Record<number, number>>({});
+  // The submission's default policies (sanitised, merged over the defaults) for each step's notes.
+  const payload = detail.payload;
+  const submission = useMemo(() => (given === undefined ? parseSubmission(payload).submission : given), [given, payload]);
   if (!plots.length) return <p className="text-secondary text-fg-meta">No layouts in this entry.</p>;
   const key = (p: (typeof plots)[number]) => JSON.stringify([p.flow, p.script ?? null]);
   const same = plots.length > 1 && plots.every((p) => key(p) === key(plots[0]));
@@ -404,6 +412,16 @@ export const FlowWalkthrough: React.FC<{
   } catch {
     code = null;
   }
+  const subPlot = submission?.plots.find((q) => q.id === p.id);
+  const subStep = subPlot?.flow.steps[idx];
+  const mats = layoutMaterials(step.layout, DATA);
+  const has = { spawns: Object.keys(mats.targets).length > 0, crops: Object.keys(mats.crops).length > 0, targets: Object.keys(mats.targets), aloeStage };
+  const notes = submission && subPlot && subStep ? policyNotes(stepPolicies(submission, subPlot, subStep), subStep, has) : [];
+  const matLine = (label: string, rec: Record<string, number>) => {
+    const rows = Object.entries(rec).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    return rows.length ? `${label} ${rows.map(([id, n]) => `${n} ${nameOf(id)}`).join(", ")}` : null;
+  };
+  const materials = [matLine("Places", mats.placed), matLine("plants", mats.crops)].filter(Boolean).join(" · ");
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -454,8 +472,16 @@ export const FlowWalkthrough: React.FC<{
                   <span className="min-w-0">
                     <span className={cn("block text-body", on ? "text-fg" : "text-fg-body")}>{s.label || `Step ${i + 1}`}</span>
                     {on && steps.length > 1 && <span className="block break-words text-secondary text-fg-muted">→ {exitText(s, steps)}</span>}
+                    {on && materials && <span className="block break-words text-secondary text-fg-muted" data-testid="step-materials">{materials}</span>}
                   </span>
                 </button>
+                {on && notes.length > 0 && (
+                  <ul className="mt-1 mb-1 ml-8 list-disc space-y-0.5 pl-3.5 text-secondary text-fg-muted marker:text-fg-meta" aria-label={`What to do in step ${i + 1}`} data-testid="step-notes">
+                    {notes.map((n) => (
+                      <li key={n}>{n}</li>
+                    ))}
+                  </ul>
+                )}
               </li>
             );
           })}

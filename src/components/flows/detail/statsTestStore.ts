@@ -19,6 +19,8 @@ export interface StatsTest {
   kind: CellKind;
   everys: number[];
   seeds: number;
+  /** The length each run simulates (C; the run goes on through the end window, 25% more). */
+  cycles: number;
   jobs: { every: number; seed: number }[];
   progress: number[];
   outcomes: (StatsTestOutcome | undefined)[];
@@ -59,6 +61,7 @@ export function startStatsTest(args: { flowId: string; key: string; submission: 
     kind: args.kind,
     everys: args.everys,
     seeds: args.seeds,
+    cycles: args.cycles,
     jobs,
     progress: jobs.map(() => 0),
     outcomes: jobs.map(() => undefined),

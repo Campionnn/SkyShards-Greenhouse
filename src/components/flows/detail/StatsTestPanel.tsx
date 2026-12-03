@@ -4,12 +4,13 @@ import type { FlowDetail } from "../../../leaderboard/api";
 import { effortPerDay } from "../../../leaderboard/effort";
 import { mcPoints, RANGE_LABEL, SEED_PRESETS } from "../../../leaderboard/montecarlo";
 import { valueResult } from "../../../leaderboard/pricing";
-import { parseSubmission, type CellKind } from "../../../leaderboard/rules";
+import { endCycles, parseSubmission, type CellKind } from "../../../leaderboard/rules";
 import { enteredPlayerStats } from "../../../leaderboard/statsTest";
 import { cycleHours, EVERY } from "../../../leaderboard/tiers";
-import { boardOfCellKind, slackFrom } from "../../../leaderboard/view";
+import { boardOfCellKind, prepDays, slackFrom } from "../../../leaderboard/view";
 import type { FlowViewer } from "../../../hooks/useFlowViewer";
 import { defaultGameData } from "../../../simulator";
+import { NumberInput } from "../../simulator/controls";
 import { formatCoins } from "../../simulator/format";
 import { Fact, LinkButton } from "../../ui/Card";
 import { InfoHint } from "../../ui/InfoHint";
@@ -17,7 +18,7 @@ import { KitButton, Segmented } from "../../ui/kit";
 import { FrequencyChart } from "../FrequencyChart";
 import { MonteCarloTable } from "../MonteCarloTable";
 import type { DetailModel } from "./detailModel";
-import { forgivingText, KIND_NAME } from "./detailText";
+import { forgivingText, KIND_NAME, TEST_MAX_CYCLES, TEST_MIN_CYCLES } from "./detailText";
 import { clearStatsTest, startStatsTest, statsTestKey, stopStatsTest, useStatsTest } from "./statsTestStore";
 
 const DATA = defaultGameData();
@@ -34,18 +35,25 @@ const eta = (ms: number) => {
  * scaling estimate), over many random seeds, as a Monte Carlo distribution of profit per day.
  */
 export const StatsTestPanel: React.FC<{ detail: FlowDetail; viewer: FlowViewer; m: DetailModel; phone: boolean; onEditStats?: () => void }> = ({ detail, viewer, m, phone, onEditStats }) => {
-  const [kind, setKind] = useState<CellKind>(viewer.cellKind);
-  const [span, setSpan] = useState<Span>("mine");
-  const [seeds, setSeeds] = useState(20);
+  const test = useStatsTest(detail.id);
+  // Coming back to the tab: the options of the test that is shown (so it doesn't read as out of date).
+  const [kind, setKind] = useState<CellKind>(() => test?.kind ?? viewer.cellKind);
+  const [span, setSpan] = useState<Span>(() => (test && test.everys.length > 1 ? "all" : "mine"));
+  const [seeds, setSeeds] = useState(() => test?.seeds ?? 20);
+  const [cycles, setCycles] = useState(() => test?.cycles ?? detail.cycles);
   const [selected, setSelected] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
 
   const parsed = useMemo(() => parseSubmission(detail.payload), [detail.payload]);
   const stats = useMemo(() => enteredPlayerStats(viewer.stats), [viewer.stats]);
   const everys = span === "all" ? [...EVERY] : [viewer.every];
-  const key = statsTestKey(detail.id, kind, stats, everys, seeds, detail.cycles);
-  const test = useStatsTest(detail.id);
+  const key = statsTestKey(detail.id, kind, stats, everys, seeds, cycles);
   const stale = !!test && !test.running && test.key !== key;
+  // Simulated days a run covers: the length plus the 25% end window, at the viewer's growth speed.
+  const daysOf = (c: number) => (endCycles(c) * cycleHours(viewer.stats)) / 24;
+  // From nothing: the builder makes the starting items first; a run shorter than that scores only the builder.
+  const builderDays = m.prep && Object.keys(m.prep.kit).length ? prepDays(m.prep) : 0;
+  const tooShort = kind === "ironman" && builderDays > 0 && (cycles * cycleHours(viewer.stats)) / 24 < builderDays;
 
   useEffect(() => {
     if (!test?.running) return;
@@ -85,7 +93,7 @@ export const StatsTestPanel: React.FC<{ detail: FlowDetail; viewer: FlowViewer; 
 
   const run = () => {
     setSelected(null);
-    startStatsTest({ flowId: detail.id, key, submission: parsed.submission!, kind, stats, everys, seeds, cycles: detail.cycles });
+    startStatsTest({ flowId: detail.id, key, submission: parsed.submission!, kind, stats, everys, seeds, cycles });
   };
   const total = everys.length * seeds;
   const kinds: CellKind[] = detail.boards.includes("normal") && !detail.boards.includes("ironman") ? ["normal"] : ["ironman", "ironman_kit", "normal"];
@@ -120,8 +128,35 @@ export const StatsTestPanel: React.FC<{ detail: FlowDetail; viewer: FlowViewer; 
             { value: "all", label: "Every frequency", title: `${EVERY.join(", ")} cycles: ${EVERY.length}× the runs` },
           ]}
         />
-        <Segmented label="Seeds" value={String(seeds)} onChange={(v) => setSeeds(Number(v))} disabled={test?.running} options={SEED_PRESETS.map((s) => ({ value: String(s.seeds), label: `${s.seeds}`, title: s.hint }))} />
-        <span className="text-secondary tabular-nums text-fg-meta">{total.toLocaleString()} runs</span>
+        <span className="flex items-center gap-1.5 text-secondary text-fg-meta">
+          <span aria-hidden>Seeds</span>
+          <Segmented label="Seeds" value={String(seeds)} onChange={(v) => setSeeds(Number(v))} disabled={test?.running} options={SEED_PRESETS.map((s) => ({ value: String(s.seeds), label: `${s.seeds}`, title: s.hint }))} />
+        </span>
+        <label
+          className="flex items-center gap-1.5 text-secondary text-fg-meta"
+          title={`Cycles each run simulates before the scored end window (another 25%). The leaderboard runs this flow for ${detail.cycles.toLocaleString("en-US")}. ${TEST_MIN_CYCLES.toLocaleString("en-US")} to ${TEST_MAX_CYCLES.toLocaleString("en-US")}.`}
+        >
+          Cycles
+          <NumberInput
+            className="focus-ring h-7 w-20 rounded-control border border-line-control bg-surface-well px-2 text-right text-secondary tabular-nums text-fg hover:border-fg-meta disabled:opacity-50 pointer-coarse:h-11"
+            value={cycles}
+            min={TEST_MIN_CYCLES}
+            max={TEST_MAX_CYCLES}
+            integer
+            disabled={test?.running}
+            onChange={setCycles}
+            aria-label="Cycles per run"
+            data-testid="stats-test-cycles"
+          />
+        </label>
+        {cycles !== detail.cycles && !test?.running && (
+          <LinkButton onClick={() => setCycles(detail.cycles)} title={`Back to the leaderboard's length, ${detail.cycles.toLocaleString("en-US")} cycles`}>
+            Leaderboard length
+          </LinkButton>
+        )}
+        <span className="text-secondary tabular-nums text-fg-meta" title={`${total.toLocaleString()} runs of ${endCycles(cycles).toLocaleString("en-US")} cycles each (the length plus the 25% end window the numbers are averaged over)`}>
+          {total.toLocaleString()} runs · ≈ {Math.round(daysOf(cycles)).toLocaleString("en-US")} days each
+        </span>
         <span className="flex-1" />
         {test?.running ? (
           <KitButton variant="danger" onClick={stopStatsTest}>
@@ -144,6 +179,11 @@ export const StatsTestPanel: React.FC<{ detail: FlowDetail; viewer: FlowViewer; 
           </div>
         </div>
       )}
+      {tooShort && !test?.running && (
+        <p className="text-secondary text-warn" data-testid="stats-test-short">
+          From nothing makes its starting items first (about {Math.max(1, Math.round(builderDays))} days on the leaderboard), so a run this short only measures that part.
+        </p>
+      )}
       {stale && (
         <p className="text-secondary text-warn">
           Your stats or the options changed since this test. <LinkButton onClick={run}>Test again</LinkButton> for current numbers.
@@ -156,11 +196,16 @@ export const StatsTestPanel: React.FC<{ detail: FlowDetail; viewer: FlowViewer; 
           <FlaskConical className="size-5 text-fg-meta" aria-hidden />
           <div className="mt-2 text-body text-fg-body">Not tested yet</div>
           <p className="mt-1 max-w-md text-secondary text-fg-meta">
-            Run the flow with your stats over {seeds} seeds{span === "all" ? " at every frequency" : ""}. It runs in the background; you can keep reading the other tabs.
+            Run the flow with your stats over {seeds} seeds{span === "all" ? " at every frequency" : ""}, {cycles.toLocaleString("en-US")} cycles each. It runs in the background; you can keep reading
+            the other tabs.
           </p>
         </div>
       ) : (
         <div className={stale ? "space-y-4 opacity-60" : "space-y-4"}>
+          <p className="text-secondary tabular-nums text-fg-meta" data-testid="stats-test-meta">
+            {KIND_NAME[test.kind]} · {test.seeds} seed{test.seeds === 1 ? "" : "s"} × {test.everys.length} frequenc{test.everys.length === 1 ? "y" : "ies"} · {test.cycles.toLocaleString("en-US")} cycles (≈{" "}
+            {Math.round(daysOf(test.cycles)).toLocaleString("en-US")} days) per run
+          </p>
           {at ? (
             <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1" data-testid="stats-test-numbers">
               <Fact label={`Median · every ${shownEvery}`} value={<span className="text-coin">{formatCoins(at.median)}</span>} suffix="/ day" />
@@ -172,7 +217,7 @@ export const StatsTestPanel: React.FC<{ detail: FlowDetail; viewer: FlowViewer; 
                   label="Leaderboard estimate"
                   value={formatCoins(serverAt)}
                   suffix={at.median !== 0 && serverAt !== 0 ? `· yours ${at.median >= serverAt ? "+" : "−"}${Math.abs(Math.round(((at.median - serverAt) / Math.abs(serverAt)) * 100))}%` : undefined}
-                  title="The server's number for the nearest stat tier, scaled to your yield stats"
+                  title={`The server's number for the nearest stat tier, scaled to your yield stats (${detail.cycles.toLocaleString("en-US")} cycles${test.cycles !== detail.cycles ? `; this test ran ${test.cycles.toLocaleString("en-US")}` : ""})`}
                 />
               )}
               {forgiving !== null && <Fact label="Forgiving" value={forgivingText(forgiving)} title="How much of the median profit you keep when you log in later than planned" />}

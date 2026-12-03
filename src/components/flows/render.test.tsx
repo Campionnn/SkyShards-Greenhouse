@@ -378,10 +378,10 @@ describe("leaderboard pages render", () => {
     expect(Object.values(c.top3).every((n) => n > 0)).toBe(true);
   });
 
-  // The detail page renders one tab at a time (?tab=need|earn|freq|flow|proof); `detailAt` renders each.
+  // The detail page renders one tab at a time (?tab=need|harvest|earn|freq|flow|proof); `detailAt` renders each.
   const detailAt = (detail: FlowDetail, url = "/flows/x") => text(wrap(<FlowDetailView detail={detail} onChange={() => {}} onReload={() => {}} />, url));
   const allTabs = (detail: FlowDetail, query = "") =>
-    ["need", "earn", "freq", "flow", "proof"].map((t) => detailAt(detail, `/flows/${detail.id}?${query}${query ? "&" : ""}tab=${t}`)).join("\n");
+    ["need", "harvest", "earn", "freq", "flow", "proof"].map((t) => detailAt(detail, `/flows/${detail.id}?${query}${query ? "&" : ""}tab=${t}`)).join("\n");
 
   it("/flows/:id renders the strip and every section from a full entry", async () => {
     const detail = normalizeDetail((await mockDetail("mockChloro01"))!);
@@ -400,7 +400,7 @@ describe("leaderboard pages render", () => {
     expect(html).toMatch(/data-testid="board-number-ironman".{0,600}text-hero/s);
     expect(html).toContain("starting items made in 3 days");
     // The sections are tabs; each renders.
-    for (const s of ["What you need", "Earnings", "Login frequency", "How it works", "Effort and seeds"]) expect(html).toContain(s);
+    for (const s of ["What you need", "Harvesting", "Earnings", "Login frequency", "How it works", "Effort and seeds"]) expect(html).toContain(s);
     const all = allTabs(detail);
     for (const s of [
       "Profit by online frequency",
@@ -517,6 +517,35 @@ describe("leaderboard pages render", () => {
     expect(v).not.toContain("Empty layout cells");
     expect(v).toContain("No starting items");
     expect(v).toContain("no starting items needed");
+  });
+
+  it("/flows/:id: the Normal shopping list, the layouts, the Harvesting tab (tools, the Aloe stage), step notes and the test's cycles", async () => {
+    const aloe = normalizeDetail((await mockDetail("mockAloe0002"))!);
+    // Normal: what to buy once and every day, then every plot's layouts.
+    const need = detailAt(aloe, "/flows/mockAloe0002?board=normal");
+    for (const s of ['data-testid="shopping-list"', 'data-testid="buy-once"', 'data-testid="buy-daily"', "once to build the starting layouts", "Buy once", "Buy every day", 'data-testid="layouts"', "Layouts"]) expect(need).toContain(s);
+    expect(need).toMatch(/data-testid="buy-once".*Magic Jellybean/s);
+    expect(need).not.toContain("Nothing to bring");
+    // Ironman keeps the starting items and adds the layouts.
+    const kit = detailAt(aloe, "/flows/mockAloe0002?board=ironman&kit=1");
+    for (const s of ['data-testid="what-you-need"', 'data-testid="layouts"', "places", "plants"]) expect(kit).toContain(s);
+    // The summary strip's harvest line: the Aloe stage at the viewer's frequency and the tools.
+    expect(kit).toContain('data-testid="harvest-row"');
+    expect(kit).toMatch(/Break All-in Aloe at.{0,200}stage 14\+/s);
+    expect(kit).toContain("Harvest guide");
+    // The Harvesting tab: standard tools per plant, the Aloe stage at every frequency, the chores.
+    const harvest = detailAt(aloe, "/flows/mockAloe0002?board=ironman&kit=1&tab=harvest");
+    for (const s of ['data-testid="harvest-panel"', "Which tool to hold", "standard tools", 'data-testid="tool-list"', "Eclipse Hoe", 'data-testid="aloe-stage"', "Break at stage", "Online every", "60× drops"]) expect(harvest).toContain(s);
+    // Blastberry is only borrowed (a script places it): its rule still shows.
+    expect(harvest).toMatch(/data-testid="harvest-rules".*Blastberry/s);
+    // How it works: what each step's layout places and what to do there.
+    const flow = detailAt(aloe, "/flows/mockAloe0002?board=ironman&kit=1&tab=flow");
+    expect(flow).toContain('data-testid="step-notes"');
+    expect(flow).toContain("Harvest spawns once fully grown.");
+    // Test with your stats: the number of cycles is the user's, starting at the flow's own length.
+    const test = detailAt(aloe, "/flows/mockAloe0002?board=ironman&kit=1&tab=test");
+    expect(test).toMatch(/data-testid="stats-test-cycles"[^>]*value="5000"|value="5000"[^>]*data-testid="stats-test-cycles"/);
+    expect(test).toContain("5,000 cycles each");
   });
 
   it("/flows/:id opens on a share link's frequency (?every=), ignoring values that weren't simulated", async () => {
