@@ -504,7 +504,8 @@ describe("leaderboard v2: boards, starting items, upkeep, stalls, ramp", () => {
     expect(row.cantMake).toBeNull();
     expect(row.stall?.plot).toBe(1);
     expect(row.slowing).toBe(true);
-    expect(row.search).toContain("magic jellybean");
+    // Placed inputs are costs, not what the flow makes: the search leaves them out.
+    expect(row.search).not.toContain("magic jellybean");
     expect(row.search).toContain("all-in aloe");
     expect(row.search).toContain("blastberries");
     // The row's prep falls back to the "from nothing" cell's own; an older API's borrowPoint is the alt point on "from nothing" only.

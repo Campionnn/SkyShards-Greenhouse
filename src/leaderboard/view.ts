@@ -1041,9 +1041,13 @@ export function rampText(r: Pick<RunResult, "ramp" | "days" | "cycles">, steadyP
   return `Layout complete after ${d}${then}`;
 }
 
-/** Lower-case haystack for the search box: title, author, excerpt, and the item ids and names it grows, places or earns from. */
+/**
+ * Lower-case haystack for the search box: title, author, excerpt, and the item ids and names it grows
+ * or earns from. The mutations it only places (its costs, `summary.inputs`) are left out: searching a
+ * crop should find the flows that make it, not every flow that spends it.
+ */
 export function searchText(entry: FlowListEntry): string {
-  const ids = new Set<string>([...(entry.summary?.targets ?? []), ...(entry.summary?.inputs ?? [])]);
+  const ids = new Set<string>(entry.summary?.targets ?? []);
   const by = entry.cell?.bySource;
   if (isRecord(by)) for (const k of Object.keys(by)) ids.add(k);
   const parts = [entry.title, entry.author?.name ?? "", entry.excerpt ?? ""];
