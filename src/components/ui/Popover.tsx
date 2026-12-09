@@ -68,7 +68,7 @@ const inDialogAbove = (popover: HTMLElement | null, node: Node | null) => {
 };
 
 const MARGIN = 8;
-const MENU_MAX = 420;
+const MENU_MAX = 520;
 
 // Was the popover opened with the keyboard? `:focus-visible` on the trigger is not enough: it stays
 // true when a keyboard-focused trigger is then clicked. So remember the last kind of input instead.
@@ -268,7 +268,8 @@ const PopoverBody: React.FC<PopoverProps & { anchor: HTMLElement }> = ({
           "kit-pop-in fixed outline-none",
           role === "menu" ? "z-(--z-menu)" : "z-(--z-popover)",
           !bare && `${surface.raised} p-1`,
-          toSide && "scrollbar-dark overflow-y-auto overscroll-contain",
+          // Menus are height-capped (MENU_MAX / the window), so they must scroll rather than spill out of the panel.
+          (toSide || role === "menu") && "scrollbar-dark overflow-y-auto overscroll-contain",
           className,
         )}
         style={{
